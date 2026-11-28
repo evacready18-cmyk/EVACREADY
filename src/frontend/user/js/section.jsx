@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, PhoneCall, Printer } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
-import { changeCurrentUserPassword, markCurrentUserNotificationsRead, subscribeToAnnouncements, subscribeToFloodProneStatus, subscribeToResidentEvacueeHistory, subscribeToUserProfile, updateUserProfileFields } from '../../../services/firebase'
+import { changeCurrentUserPassword, markCurrentUserNotificationsRead, queuePasswordChangeNotice, sendCurrentUserPasswordResetEmail, subscribeToAnnouncements, subscribeToFloodProneStatus, subscribeToResidentEvacueeHistory, subscribeToUserProfile, updateUserProfileFields } from '../../../services/firebase'
 import { BARANGAYS } from '../../data/barangays'
 import '../css/section.css'
 
@@ -34,6 +34,7 @@ function UserSection({ page, currentUid }) {
   const title = sectionTitles[page] || 'My Profile'
   const [profile, setProfile] = useState(null)
   const [floodProneBarangay, setFloodProneBarangay] = useState('')
+  const [floodStatusErrorBarangay, setFloodStatusErrorBarangay] = useState('')
   const [form, setForm] = useState({ name: '', phone: '', age: '', vulnerableSector: '', barangay: '' })
   const [isLoading, setIsLoading] = useState(page === 'user-information')
   const [newPassword, setNewPassword] = useState('')
@@ -41,14 +42,21 @@ function UserSection({ page, currentUid }) {
   const [showNewPassword, setShowNewPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [isChangingPassword, setIsChangingPassword] = useState(false)
+  const [isSendingReset, setIsSendingReset] = useState(false)
+  const [resetMessage, setResetMessage] = useState(null)
   const [message, setMessage] = useState('')
   const [sectorMessage, setSectorMessage] = useState('')
   const [isSavingSector, setIsSavingSector] = useState(false)
-  const [announcements, setAnnouncements] = useState([])
+  const [announcementState, setAnnouncementState] = useState({ scope: null, items: [], ready: false, hasError: false })
+  const [notificationReadError, setNotificationReadError] = useState('')
   const [history, setHistory] = useState([])
   const [historySearch, setHistorySearch] = useState('')
   const [historyStatusFilter, setHistoryStatusFilter] = useState('All')
   const [historyDateFilter, setHistoryDateFilter] = useState('')
+  const hasProfile = Boolean(profile)
+  const announcementScope = useMemo(() => ({ currentUid, barangay: profile?.barangay, page }), [currentUid, profile?.barangay, page])
+  const announcementStatus = announcementState.scope === announcementScope ? announcementState : null
+  const announcements = announcementStatus?.items || []
 
   useEffect(() => {
     if (!currentUid) return undefined
@@ -73,14 +81,35 @@ function UserSection({ page, currentUid }) {
     if (!barangay) return undefined
     return subscribeToFloodProneStatus(barangay, (isFloodProne) => {
       setFloodProneBarangay(isFloodProne ? barangay : '')
+      setFloodStatusErrorBarangay('')
+    }, () => {
+      setFloodStatusErrorBarangay(barangay)
     })
   }, [profile?.barangay])
 
   useEffect(() => {
-    if (page !== 'user-announcement' || !currentUid) return undefined
-    markCurrentUserNotificationsRead().catch((error) => console.error('Error marking notifications as read:', error))
-    return subscribeToAnnouncements(setAnnouncements, ['all', 'evacuees', 'barangay', 'selected'], profile?.barangay)
-  }, [page, currentUid, profile?.barangay])
+    if (page !== 'user-announcement' || !announcementScope.currentUid || !hasProfile) return undefined
+    return subscribeToAnnouncements((items, status) => {
+      setAnnouncementState({ scope: announcementScope, items, ...status })
+    }, ['all', 'evacuees', 'barangay', 'selected'], announcementScope.barangay, null, true)
+  }, [page, announcementScope, hasProfile])
+
+  useEffect(() => {
+    if (page !== 'user-announcement' || !announcementStatus?.ready || announcementStatus.hasError) return undefined
+    const newest = announcementStatus.items.find((announcement) => announcement.createdAt?.toMillis?.())
+    if (!newest || newest.createdAt.toMillis() <= (profile?.lastNotificationReadAt?.toMillis?.() || 0)) return undefined
+
+    const markVisibleAlertsRead = () => {
+      if (document.visibilityState !== 'visible') return
+      markCurrentUserNotificationsRead(newest.createdAt).then(() => setNotificationReadError('')).catch((error) => {
+        console.error('Error marking notifications as read:', error)
+        setNotificationReadError('Unable to save which alerts you have seen. Please check your connection.')
+      })
+    }
+    markVisibleAlertsRead()
+    document.addEventListener('visibilitychange', markVisibleAlertsRead)
+    return () => document.removeEventListener('visibilitychange', markVisibleAlertsRead)
+  }, [page, announcementStatus, profile?.lastNotificationReadAt])
 
   useEffect(() => {
     if (page !== 'user-history' || !currentUid) return undefined
@@ -133,13 +162,41 @@ function UserSection({ page, currentUid }) {
       await changeCurrentUserPassword(newPassword)
       setNewPassword('')
       setConfirmPassword('')
-      setMessage('Password updated.')
     } catch (error) {
       setMessage(error.code === 'auth/requires-recent-login'
         ? 'Please sign out and sign in again before changing your password.'
         : error.message || 'Unable to update your password.')
+      setIsChangingPassword(false)
+      return
+    }
+
+    if (import.meta.env.VITE_PASSWORD_CHANGE_EMAIL_ENABLED !== 'true') {
+      setMessage('Password updated. Email notices are not configured.')
+      setIsChangingPassword(false)
+      return
+    }
+
+    try {
+      await queuePasswordChangeNotice()
+      setMessage('Password updated. An email notice was queued; delivery is not yet confirmed.')
+    } catch (error) {
+      console.error('Error queuing password-change notice:', error)
+      setMessage('Password updated, but the email notice could not be queued. Please contact an administrator.')
     } finally {
       setIsChangingPassword(false)
+    }
+  }
+
+  const handleSendResetLink = async () => {
+    setIsSendingReset(true)
+    setResetMessage(null)
+    try {
+      await sendCurrentUserPasswordResetEmail()
+      setResetMessage({ type: 'success', text: 'Reset link requested. Check your email and spam folder; delivery is not guaranteed. Your password has not changed yet.' })
+    } catch (error) {
+      setResetMessage({ type: 'error', text: error.message || 'Unable to request a password reset email.' })
+    } finally {
+      setIsSendingReset(false)
     }
   }
 
@@ -242,32 +299,48 @@ function UserSection({ page, currentUid }) {
                 <form className="resident-profile-form resident-password-form" onSubmit={handleChangePassword}>
                   <h3>Change password</h3>
                   <label>
+                    Account email
+                    <input type="email" name="username" value={profile?.email || ''} autoComplete="username" readOnly />
+                  </label>
+                  <label>
                     New password
                     <span className="password-input-wrap">
-                      <input type={showNewPassword ? 'text' : 'password'} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} minLength={8} required />
+                      <input type={showNewPassword ? 'text' : 'password'} name="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} autoComplete="new-password" minLength={8} required />
                       <button type="button" className="password-toggle" onClick={() => setShowNewPassword((value) => !value)} aria-label={showNewPassword ? 'Hide password' : 'Show password'}>{showNewPassword ? 'Hide' : 'Show'}</button>
                     </span>
                   </label>
                   <label>
                     Confirm new password
                     <span className="password-input-wrap">
-                      <input type={showConfirmPassword ? 'text' : 'password'} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} minLength={8} required />
+                      <input type={showConfirmPassword ? 'text' : 'password'} name="confirm-new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={8} required />
                       <button type="button" className="password-toggle" onClick={() => setShowConfirmPassword((value) => !value)} aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}>{showConfirmPassword ? 'Hide' : 'Show'}</button>
                     </span>
                   </label>
-                  {message && <p className={`resident-profile-message${message === 'Password updated.' ? ' success' : ''}`} role="status">{message}</p>}
+                  {message && <p className={`resident-profile-message${message.startsWith('Password updated.') ? ' success' : ''}`} role="status">{message}</p>}
                   <button type="submit" className="resident-profile-save" disabled={isChangingPassword}>
                     {isChangingPassword ? 'Updating...' : 'Update password'}
                   </button>
                 </form>
+                <div className="resident-password-reset">
+                  <p>For email/password accounts, receive a link to change your password by email instead.</p>
+                  <button type="button" className="resident-profile-save" onClick={handleSendResetLink} disabled={isSendingReset}>
+                    {isSendingReset ? 'Requesting...' : 'Email me a password reset link'}
+                  </button>
+                  {resetMessage && <p className={`resident-profile-message${resetMessage.type === 'success' ? ' success' : ''}`} role="status">{resetMessage.text}</p>}
+                </div>
               </>
             )}
           </section>
           <section className="resident-profile-qr">
-            {profile?.barangay && floodProneBarangay === profile.barangay && (
-              <p className="resident-profile-flood-warning" role="status">
+            {profile?.barangay && (floodProneBarangay === profile.barangay || floodStatusErrorBarangay === profile.barangay) && (
+              <p className="resident-profile-flood-warning" role={floodStatusErrorBarangay === profile.barangay ? 'alert' : 'status'}>
                 <AlertTriangle aria-hidden="true" size={20} />
-                <span><strong>Flood-prone barangay</strong>{profile.barangay} is marked as a flood-prone area. Follow local alerts and evacuation guidance.</span>
+                <span>
+                  {floodProneBarangay === profile.barangay
+                    ? <><strong>Flood-prone barangay</strong>{profile.barangay} is marked as a flood-prone area. Follow local alerts and evacuation guidance.</>
+                    : <strong>Flood-prone status unavailable</strong>}
+                  {floodStatusErrorBarangay === profile.barangay && 'Unable to update the status. Check your connection.'}
+                </span>
               </p>
             )}
             <div className="resident-id-card">
@@ -282,20 +355,11 @@ function UserSection({ page, currentUid }) {
               </div>
               <p className="resident-id-card__name">{profile?.name || 'Resident'}</p>
               <div className="resident-id-card__body">
-                <div className="resident-id-card__top">
-                  <div className="resident-id-card__photo">
-                    {profile?.idPhotoUrl ? (
-                      <img src={profile.idPhotoUrl} alt="Resident ID" />
-                    ) : (
-                      <span className="resident-id-card__photo-placeholder">No ID photo</span>
-                    )}
-                  </div>
-                  <div className="resident-id-card__details">
-                    <p>{profile?.barangay || 'Barangay not recorded'}</p>
-                    <p>{profile?.age ? `Age: ${profile.age}` : 'Age not recorded'}</p>
-                    <p>{profile?.vulnerableSector || 'Vulnerable sector not recorded'}</p>
-                    <p>{profile?.phone || 'Phone not recorded'}</p>
-                  </div>
+                <div className="resident-id-card__details">
+                  <p>{profile?.barangay || 'Barangay not recorded'}</p>
+                  <p>{profile?.age ? `Age: ${profile.age}` : 'Age not recorded'}</p>
+                  <p>{profile?.vulnerableSector || 'Vulnerable sector not recorded'}</p>
+                  <p>{profile?.phone || 'Phone not recorded'}</p>
                 </div>
                 <div className="resident-id-card__code">
                   {currentUid && <QRCodeSVG value={currentUid} size={118} level="M" includeMargin />}
@@ -349,8 +413,12 @@ function UserSection({ page, currentUid }) {
       {page !== 'user-information' && page !== 'user-id' && (
         page === 'user-announcement' ? (
           <section className="resident-announcements">
+            {announcementStatus?.hasError && (
+              <p className="resident-announcements__empty" role="alert">Some alerts could not be loaded. Please check your connection.</p>
+            )}
+            {notificationReadError && <p className="resident-announcements__empty" role="alert">{notificationReadError}</p>}
             {announcements.length === 0 ? (
-              <p className="resident-announcements__empty">No alert notifications have been published yet.</p>
+              !announcementStatus?.hasError && <p className="resident-announcements__empty">{announcementStatus?.ready ? 'No alert notifications have been published yet.' : 'Loading alert notifications...'}</p>
             ) : announcements.map((announcement) => (
               <article className={`resident-announcement resident-announcement--${announcement.priority || 'medium'}`} key={announcement.id}>
                 <div className="resident-announcement__heading">

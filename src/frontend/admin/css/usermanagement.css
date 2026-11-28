@@ -162,6 +162,18 @@
   padding: 32px 16px;
 }
 
+.verification-pending {
+  display: block;
+  width: fit-content;
+  margin-top: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 /* Role Badge */
 .role-badge {
   display: inline-block;

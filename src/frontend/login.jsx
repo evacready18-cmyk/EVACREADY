@@ -58,7 +58,10 @@ function LoginHomepage({ onContinue, onCreateAccount, onGoogleAccount }) {
     <div className="login-page">
       <div className="login-card homepage-card">
         <div className="homepage-hero">
-          <p className="homepage-eyebrow">EvacReady</p>
+          <div className="system-brand homepage-brand">
+            <img className="system-brand__logo" src="/evacready-logo.png?v=2" alt="" />
+            <p className="homepage-eyebrow">EvacReady</p>
+          </div>
           <h1>Stay prepared and respond faster during emergencies.</h1>
           <p>
             Coordinate alerts, track evacuation centers, and support your community in real time.

@@ -301,7 +301,9 @@ function UserManagementPage({ allowedRole = 'Staff', barangay = '' } = {}) {
             section(
               'tr',
               { key: user.id },
-              section('td', null, user.name),
+              section('td', null, user.name,
+                allowedRole === 'User' && !user.verified && section('span', { className: 'verification-pending' }, 'Pending verification'),
+              ),
               section('td', null, user.email),
               section('td', null, 
                 section('span', { className: `role-badge role-${user.role.toLowerCase()}` }, user.role)

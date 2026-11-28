@@ -14,7 +14,9 @@ const userLinks = [
 function UserSidebar({ current, currentUid, navigate, onLogout, isVerified }) {
   const [profile, setProfile] = useState(null)
   const [floodProneBarangay, setFloodProneBarangay] = useState('')
+  const [floodStatusErrorBarangay, setFloodStatusErrorBarangay] = useState('')
   const [unreadCount, setUnreadCount] = useState(0)
+  const [notificationError, setNotificationError] = useState(false)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [dismissedNotificationIds, setDismissedNotificationIds] = useState([])
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => {
@@ -41,18 +43,22 @@ function UserSidebar({ current, currentUid, navigate, onLogout, isVerified }) {
     if (!barangay) return undefined
     return subscribeToFloodProneStatus(barangay, (isFloodProne) => {
       setFloodProneBarangay(isFloodProne ? barangay : '')
+      setFloodStatusErrorBarangay('')
+    }, () => {
+      setFloodStatusErrorBarangay(barangay)
     })
   }, [profile?.barangay])
 
   useEffect(() => {
     if (!profile) return undefined
-    return subscribeToAnnouncements((announcements) => {
+    return subscribeToAnnouncements((announcements, status) => {
       const lastReadTime = profile.lastNotificationReadAt?.toMillis?.() || 0
+      setNotificationError(status.hasError)
       setUnreadCount(announcements.filter((announcement) =>
         !dismissedNotificationIds.includes(announcement.id) &&
         (announcement.createdAt?.toMillis?.() || 0) > lastReadTime,
       ).length)
-    }, ['all', 'evacuees', 'barangay', 'selected'], profile.barangay)
+    }, ['all', 'evacuees', 'barangay', 'selected'], profile.barangay, null, true)
   }, [profile, dismissedNotificationIds])
 
   useEffect(() => {
@@ -65,19 +71,29 @@ function UserSidebar({ current, currentUid, navigate, onLogout, isVerified }) {
     setIsMenuOpen(false)
   }
 
+  const showNotificationBadge = isVerified && notificationsEnabled && (notificationError || unreadCount > 0)
+  const notificationLabel = notificationError
+    ? 'Alert count unavailable'
+    : `${unreadCount} unread ${unreadCount === 1 ? 'alert' : 'alerts'}`
+  const notificationBadge = notificationError ? '!' : unreadCount > 99 ? '99+' : unreadCount
+
   return (
     <aside className={`user-sidebar${isMenuOpen ? ' user-sidebar--open' : ''}`}>
       <div className="user-sidebar__topbar">
         <button
           className="user-sidebar__menu-toggle"
           type="button"
-          aria-label={isMenuOpen ? 'Close menu' : 'Open menu'}
+          aria-label={`${isMenuOpen ? 'Close menu' : 'Open menu'}${showNotificationBadge ? `. ${notificationLabel}` : ''}`}
           aria-expanded={isMenuOpen}
           onClick={() => setIsMenuOpen((open) => !open)}
         >
           <Menu aria-hidden="true" size={22} strokeWidth={2.5} />
+          {showNotificationBadge && <span className="user-sidebar__notification-count" aria-hidden="true">{notificationBadge}</span>}
         </button>
-        <span className="user-sidebar__brand">EVACREADY</span>
+        <span className="user-sidebar__brand system-brand">
+          <img className="system-brand__logo" src="/evacready-logo.png?v=2" alt="" />
+          EVACREADY
+        </span>
         <button
           className="user-sidebar__profile-shortcut"
           type="button"
@@ -87,10 +103,14 @@ function UserSidebar({ current, currentUid, navigate, onLogout, isVerified }) {
           <UserRound aria-hidden="true" size={20} strokeWidth={2.5} />
         </button>
       </div>
-      {profile?.barangay && floodProneBarangay === profile.barangay && (
-        <div className="user-sidebar__flood-indicator" role="status">
+      {profile?.barangay && (floodProneBarangay === profile.barangay || floodStatusErrorBarangay === profile.barangay) && (
+        <div className="user-sidebar__flood-indicator" role={floodStatusErrorBarangay === profile.barangay ? 'alert' : 'status'}>
           <AlertTriangle aria-hidden="true" size={20} />
-          <span><strong>FLOOD-PRONE AREA</strong><small>{profile.barangay}</small></span>
+          <span>
+            <strong>{floodProneBarangay === profile.barangay ? 'FLOOD-PRONE AREA' : 'FLOOD STATUS UNAVAILABLE'}</strong>
+            <small>{profile.barangay}</small>
+            {floodStatusErrorBarangay === profile.barangay && <small>Unable to update status. Check your connection.</small>}
+          </span>
         </div>
       )}
       <div className="user-sidebar__panel">
@@ -100,6 +120,8 @@ function UserSidebar({ current, currentUid, navigate, onLogout, isVerified }) {
               className={`user-sidebar__link${current === link.page ? ' active' : ''}`}
               href="#"
               key={link.page}
+              aria-label={link.page === 'user-announcement' && notificationsEnabled ? `${link.text}. ${notificationLabel}` : undefined}
+              title={link.page === 'user-announcement' && notificationsEnabled ? notificationLabel : undefined}
               onClick={(event) => {
                 event.preventDefault()
                 handleNavigate(link.page)
@@ -108,11 +130,11 @@ function UserSidebar({ current, currentUid, navigate, onLogout, isVerified }) {
               {link.page === 'user-announcement' ? (
                 <>
                   <span>{link.text}</span>
-                  <span className="user-sidebar__notification-bell" aria-label={`${unreadCount} unread alerts`}>
+                  <span className="user-sidebar__notification-bell" aria-hidden="true">
                     <Bell aria-hidden="true" size={19} strokeWidth={2.5} />
-                    {notificationsEnabled && unreadCount > 0 && (
+                    {showNotificationBadge && (
                       <span className="user-sidebar__notification-count">
-                        {unreadCount > 99 ? '99+' : unreadCount}
+                        {notificationBadge}
                       </span>
                     )}
                   </span>

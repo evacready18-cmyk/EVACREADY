@@ -43,6 +43,7 @@ function App() {
   const [currentUid, setCurrentUid] = useState('')
   const [isResidentVerified, setIsResidentVerified] = useState(false)
   const [googleUser, setGoogleUser] = useState(null)
+  const [googleProfile, setGoogleProfile] = useState(null)
 
   const getAdminPage = (uid) => {
     try {
@@ -77,6 +78,7 @@ function App() {
   useEffect(() => {
     if (!currentUid) return undefined
     const unsubscribe = subscribeToUserProfile(currentUid, (profile) => {
+      setGoogleProfile(profile)
       if (profile && profile.role === 'staff') {
         setStaffBarangay(profile.barangay || '')
       }
@@ -124,6 +126,7 @@ function App() {
         setCurrentUid(user.uid)
         setGoogleUser(user.providerData.some((provider) => provider.providerId === 'google.com') ? user : null)
         resolveRoleAndBarangay(user.uid, user.email || '').then(({ role, barangay, verified, profile }) => {
+          setGoogleProfile(profile)
           setIsResidentVerified(verified)
           if (role === 'staff') setStaffBarangay(barangay)
           setPage(role === 'staff'
@@ -137,6 +140,7 @@ function App() {
         // User is not logged in
         setCurrentUid('')
         setGoogleUser(null)
+        setGoogleProfile(null)
         setIsResidentVerified(false)
         const requestedView = new URLSearchParams(window.location.search).get('view')
         setPage(requestedView === 'register' ? 'register' : 'login')
@@ -195,6 +199,7 @@ function App() {
       setCurrentUid(user.uid)
       setGoogleUser(user)
       const { role, barangay, verified, profile } = await resolveRoleAndBarangay(user.uid, email)
+      setGoogleProfile(profile)
       setIsResidentVerified(verified)
       if (role === 'staff') setStaffBarangay(barangay)
       setPage(role === 'staff'
@@ -216,7 +221,6 @@ function App() {
   const handleGoogleProfileComplete = async (profileDetails) => {
     try {
       await completeGoogleResidentProfile(profileDetails)
-      setIsResidentVerified(false)
       setPage('user-information')
       return true
     } catch (error) {
@@ -252,7 +256,7 @@ function App() {
       return <RegisterForm onSubmit={handleRegister} onBack={() => setPage('login')} />
     }
     if (page === 'google-profile-completion') {
-      return <RegisterForm googleUser={googleUser} onSubmit={handleGoogleProfileComplete} onBack={handleLogout} />
+      return <RegisterForm googleUser={googleUser} googleProfile={googleProfile} onSubmit={handleGoogleProfileComplete} onBack={handleLogout} />
     }
     if (page === 'admin-dashboard' || page === 'home' || page === 'dashboard') return <Home navigate={setPage} onLogout={handleLogout} />
     if (page === 'flood-prone') return <FloodPronePage />
@@ -320,7 +324,7 @@ function App() {
   return (
     <div className={`app-shell${isStaff ? ' staff-shell' : ''}${isUser ? ' user-shell' : ''}`}>
       {isStaff ? (
-        <StaffSidebar current={page} navigate={setPage} onLogout={handleLogout} />
+        <StaffSidebar current={page} navigate={setPage} onLogout={handleLogout} barangay={staffBarangay} />
       ) : isUser ? (
         <UserSidebar current={page} currentUid={currentUid} navigate={handleUserNavigate} onLogout={handleLogout} isVerified={isResidentVerified} />
       ) : (

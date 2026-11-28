@@ -3,19 +3,19 @@ import './login.css'
 import { BARANGAYS } from './data/barangays'
 import { uploadToCloudinary } from '../services/cloudinary'
 
-function RegisterForm({ onSubmit, onBack, googleUser }) {
+function RegisterForm({ onSubmit, onBack, googleUser, googleProfile }) {
   const isGoogleCompletion = Boolean(googleUser)
   const [role, setRole] = useState('user')
-  const [name, setName] = useState(googleUser?.displayName || '')
+  const [name, setName] = useState(googleProfile?.name || googleUser?.displayName || '')
   const [email, setEmail] = useState(googleUser?.email || '')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [phone, setPhone] = useState('')
-  const [age, setAge] = useState('')
-  const [vulnerableSector, setVulnerableSector] = useState('')
-  const [idNumber, setIdNumber] = useState('')
-  const [idType, setIdType] = useState('')
-  const [barangay, setBarangay] = useState('')
+  const [phone, setPhone] = useState(googleProfile?.phone || '')
+  const [age, setAge] = useState(googleProfile?.age || '')
+  const [vulnerableSector, setVulnerableSector] = useState(googleProfile?.vulnerableSector || '')
+  const [idNumber, setIdNumber] = useState(googleProfile?.idNumber || '')
+  const [idType, setIdType] = useState(googleProfile?.idType || '')
+  const [barangay, setBarangay] = useState(googleProfile?.barangay || '')
   const [idPhoto, setIdPhoto] = useState(null)
   const [isLoading, setIsLoading] = useState(false)
   const [acceptedTerms, setAcceptedTerms] = useState(false)
@@ -26,7 +26,7 @@ function RegisterForm({ onSubmit, onBack, googleUser }) {
       alert('Please read and check the Privacy Notice and Terms of Use consent box before creating an account.')
       return
     }
-    if (!name || !email || (!isGoogleCompletion && !password) || !age || !vulnerableSector || !barangay || !phone || !idType || !idNumber || !idPhoto) {
+    if (!name || !email || (!isGoogleCompletion && !password) || !age || !vulnerableSector || !barangay || !phone || !idType || !idNumber || (!idPhoto && !googleProfile?.idPhotoUrl)) {
       alert('Please fill all required fields, including age, vulnerable sector, ID type, ID number, phone number, and ID photo.')
       return
     }
@@ -45,7 +45,7 @@ function RegisterForm({ onSubmit, onBack, googleUser }) {
     }
     setIsLoading(true)
     try {
-      const idPhotoUrl = await uploadToCloudinary(idPhoto)
+      const idPhotoUrl = idPhoto ? await uploadToCloudinary(idPhoto) : googleProfile.idPhotoUrl
       const payload = {
         role,
         name,
@@ -95,7 +95,10 @@ function RegisterForm({ onSubmit, onBack, googleUser }) {
   return (
     <div className="login-page">
       <div className="login-card register-card">
-        <p className="homepage-eyebrow">EvacReady</p>
+        <div className="system-brand homepage-brand">
+          <img className="system-brand__logo" src="/evacready-logo.png?v=2" alt="" />
+          <p className="homepage-eyebrow">EvacReady</p>
+        </div>
         <h1>{isGoogleCompletion ? 'Complete your account' : 'Create account'}</h1>
         <p className="register-intro">
           {isGoogleCompletion
@@ -208,8 +211,9 @@ function RegisterForm({ onSubmit, onBack, googleUser }) {
 
         <div className="login-field">
           <label htmlFor="idPhoto">ID Photo</label>
-          <input id="idPhoto" name="idPhoto" type="file" accept="image/*" onChange={handlePhotoChange} required />
+          <input id="idPhoto" name="idPhoto" type="file" accept="image/*" onChange={handlePhotoChange} required={!googleProfile?.idPhotoUrl} />
           {idPhoto && <p style={{ fontSize: '12px', color: '#bfdbfe', marginTop: '4px' }}>Selected: {idPhoto.name}</p>}
+          {!idPhoto && googleProfile?.idPhotoUrl && <p style={{ fontSize: '12px', color: '#bfdbfe', marginTop: '4px' }}>Your previously uploaded ID photo will be kept.</p>}
         </div>
 
         <div className="login-field">

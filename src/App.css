@@ -3,6 +3,26 @@
   min-height: 100vh;
 }
 
+.system-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.system-brand__logo {
+  display: block;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 2px #ffffff) drop-shadow(0 0 2px #ffffff);
+}
+
+.homepage-brand .system-brand__logo {
+  width: 56px;
+  height: 56px;
+}
+
 .evacready-dark-mode .main-content {
   background: #111827;
 }

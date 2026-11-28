@@ -14,6 +14,12 @@ rules_version = '2';
 // Fields: channel, type, audience, priority, title, message, authorUid, createdAt.
 // Center managers publish immutable emergency notifications for signed-in users.
 // ===============================================================
+// Collection: passwordNoticeLocks/{uid}
+// Fields: requestedAt (server timestamp), noticeId (email document ID).
+// Collection: passwordNoticeEmails/{noticeId}
+// Fields: recipientUid, toUids, requestedAt, message; the email extension
+// adds delivery metadata. Residents may request only a fixed notice to themselves.
+// ===============================================================
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -42,6 +48,24 @@ service cloud.firestore {
     }
     function isStaff() {
       return isAuthenticated() && callerExists() && callerProfile().role == 'staff';
+    }
+    function isValidPasswordNoticeLock(data) {
+      return data.keys().hasOnly(['requestedAt', 'noticeId']) &&
+        data.keys().hasAll(['requestedAt', 'noticeId']) &&
+        data.requestedAt is timestamp && data.requestedAt == request.time &&
+        data.noticeId is string && data.noticeId.size() > 0 && data.noticeId.size() <= 128;
+    }
+    function isValidPasswordNotice(data, userId) {
+      return data.keys().hasOnly(['recipientUid', 'toUids', 'requestedAt', 'message']) &&
+        data.keys().hasAll(['recipientUid', 'toUids', 'requestedAt', 'message']) &&
+        data.recipientUid == userId &&
+        data.toUids == [userId] &&
+        data.requestedAt is timestamp && data.requestedAt == request.time &&
+        data.message is map &&
+        data.message.keys().hasOnly(['subject', 'text']) &&
+        data.message.keys().hasAll(['subject', 'text']) &&
+        data.message.subject == 'Your EvacReady password was changed' &&
+        data.message.text == 'Your EvacReady password was changed. If you did not make this change, reset your password and contact the EvacReady administrators.';
     }
     function isValidUser(data) {
       return data.keys().hasOnly(['uid', 'email', 'name', 'role', 'address', 'age', 'vulnerableSector', 'barangay', 'phone', 'idType', 'idNumber', 'verificationId', 'status', 'evacuationCenterId', 'provider', 'verified', 'idPhotoUrl', 'lastNotificationReadAt', 'createdAt', 'updatedAt']) &&
@@ -240,6 +264,25 @@ service cloud.firestore {
           request.resource.data.createdAt == request.time;
         allow delete: if isAuthenticated() && request.auth.uid == userId;
       }
+    }
+
+    match /passwordNoticeLocks/{userId} {
+      allow get: if isResident() && request.auth.uid == userId;
+      allow create, update: if isResident() && request.auth.uid == userId &&
+        isValidPasswordNoticeLock(request.resource.data) &&
+        (!exists(/databases/$(database)/documents/passwordNoticeLocks/$(userId)) ||
+          request.time >= resource.data.requestedAt + duration.value(1, 'm')) &&
+        existsAfter(/databases/$(database)/documents/passwordNoticeEmails/$(request.resource.data.noticeId)) &&
+        isValidPasswordNotice(getAfter(/databases/$(database)/documents/passwordNoticeEmails/$(request.resource.data.noticeId)).data, userId);
+      allow delete: if false;
+    }
+
+    match /passwordNoticeEmails/{noticeId} {
+      allow create: if isResident() && isValidPasswordNotice(request.resource.data, request.auth.uid) &&
+        existsAfter(/databases/$(database)/documents/passwordNoticeLocks/$(request.auth.uid)) &&
+        getAfter(/databases/$(database)/documents/passwordNoticeLocks/$(request.auth.uid)).data.noticeId == noticeId &&
+        getAfter(/databases/$(database)/documents/passwordNoticeLocks/$(request.auth.uid)).data.requestedAt == request.time;
+      allow read, update, delete: if false;
     }
 
     match /teamChatMessages/{messageId} {

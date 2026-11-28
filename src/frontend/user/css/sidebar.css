@@ -58,6 +58,10 @@
   display: none;
 }
 
+.user-sidebar__menu-toggle {
+  position: relative;
+}
+
 .user-sidebar__panel {
   display: flex;
   flex: 1;

@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="2010" viewBox="0 0 1800 2010" role="img" aria-labelledby="title description">
+  <title id="title">Figure 4.2: Data Flow Diagram (Level 1) of EvacReady</title>
+  <desc id="description">A vertical Level 1 data flow diagram for EvacReady showing Residents, Barangay Staff and Officials, and LDRRMO Personnel interacting with six processes and five data stores. Arrows indicate the direction of data movement.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0 0 L9 4.5 L0 9 Z" fill="#222"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; fill: #171717; }
+      .title { font-size: 30px; font-weight: bold; }
+      .subtitle { font-size: 21px; }
+      .entity { fill: #fff; stroke: #222; stroke-width: 3; }
+      .entity-text { font-size: 22px; font-weight: bold; }
+      .process { fill: #f3f8f8; stroke: #222; stroke-width: 3; }
+      .process-number { font-size: 18px; font-weight: bold; fill: #285d61; }
+      .process-text { font-size: 22px; font-weight: bold; }
+      .store { fill: #fff; stroke: #222; stroke-width: 2.5; }
+      .store-text { font-size: 16px; }
+      .flow { fill: none; stroke: #222; stroke-width: 2.4; stroke-linejoin: round; marker-end: url(#arrow); }
+      .label { font-size: 14px; fill: #222; paint-order: stroke; stroke: #fff; stroke-width: 7; stroke-linejoin: round; }
+      .caption { font-size: 16px; fill: #555; }
+    </style>
+  </defs>
+
+  <rect width="1800" height="2010" fill="#fff"/>
+  <text x="900" y="58" text-anchor="middle" class="title">Figure 4.2: Data Flow Diagram (Level 1) of EvacReady</text>
+  <text x="900" y="95" text-anchor="middle" class="subtitle">Disaster Preparedness and Evacuation Center Management System</text>
+  <text x="900" y="125" text-anchor="middle" class="subtitle">for the Municipality of Isabela</text>
+  <line x1="120" y1="155" x2="1680" y2="155" stroke="#c7d4d4" stroke-width="2"/>
+
+  <!-- Data flows are drawn before the boxes so the entities and stores remain legible. -->
+  <g>
+    <!-- Resident registration and account confirmation. -->
+    <path class="flow" d="M1600 300V425H1010"/>
+    <path class="flow" d="M1010 465H1650V300"/>
+    <!-- LDRRMO user administration and user information. -->
+    <path class="flow" d="M550 300V660H640"/>
+    <path class="flow" d="M640 700H580V300"/>
+    <!-- Alert content from LDRRMO and barangay staff, with alerts sent to residents. -->
+    <path class="flow" d="M510 300V900H640"/>
+    <path class="flow" d="M145 300V925H640"/>
+    <path class="flow" d="M640 955H225V300"/>
+    <path class="flow" d="M1010 905H1610V300"/>
+    <!-- Center configuration and information. -->
+    <path class="flow" d="M470 300V1140H640"/>
+    <path class="flow" d="M1010 1145H1570V300"/>
+    <!-- Barangay staff manage evacuees and receive the resulting records. -->
+    <path class="flow" d="M105 300V1380H640"/>
+    <path class="flow" d="M640 1420H185V300"/>
+    <!-- Residents view their check-in history. -->
+    <path class="flow" d="M1010 1385H1530V300"/>
+    <!-- Reports are provided to the LDRRMO. -->
+    <path class="flow" d="M640 1645H430V300"/>
+
+    <!-- Process-to-process flows. -->
+    <path class="flow" d="M825 500V640"/>
+    <path class="flow" d="M825 740V880"/>
+    <path class="flow" d="M825 1220V1360"/>
+    <path class="flow" d="M825 1460V1600"/>
+
+    <!-- Process and data-store flows. -->
+    <path class="flow" d="M1010 485H1090V525H1130"/>
+    <path class="flow" d="M1130 555H1070V495H1010"/>
+    <path class="flow" d="M1010 725H1090V765H1130"/>
+    <path class="flow" d="M1130 795H1070V735H1010"/>
+    <path class="flow" d="M1010 965H1090V1005H1130"/>
+    <path class="flow" d="M1130 1035H1070V975H1010"/>
+    <path class="flow" d="M1010 1205H1090V1245H1130"/>
+    <path class="flow" d="M1130 1275H1070V1215H1010"/>
+    <path class="flow" d="M1010 1445H1090V1485H1130"/>
+    <path class="flow" d="M1130 1515H1070V1455H1010"/>
+  </g>
+
+  <!-- External entities. -->
+  <g>
+    <rect x="45" y="205" width="260" height="95" rx="8" class="entity"/>
+    <text x="175" y="244" text-anchor="middle" class="entity-text">Barangay Staff /</text>
+    <text x="175" y="274" text-anchor="middle" class="entity-text">Officials</text>
+
+    <rect x="390" y="205" width="260" height="95" rx="8" class="entity"/>
+    <text x="520" y="260" text-anchor="middle" class="entity-text">LDRRMO Personnel</text>
+
+    <rect x="1480" y="205" width="260" height="95" rx="8" class="entity"/>
+    <text x="1610" y="260" text-anchor="middle" class="entity-text">Residents</text>
+  </g>
+
+  <!-- Processes. -->
+  <g text-anchor="middle">
+    <rect x="640" y="400" width="370" height="100" rx="12" class="process"/>
+    <text x="825" y="431" class="process-number">1.0</text>
+    <text x="825" y="465" class="process-text">Registration and Login</text>
+
+    <rect x="640" y="640" width="370" height="100" rx="12" class="process"/>
+    <text x="825" y="671" class="process-number">2.0</text>
+    <text x="825" y="705" class="process-text">User Management</text>
+
+    <rect x="640" y="880" width="370" height="100" rx="12" class="process"/>
+    <text x="825" y="911" class="process-number">3.0</text>
+    <text x="825" y="945" class="process-text">Alerts and Warnings</text>
+
+    <rect x="640" y="1120" width="370" height="100" rx="12" class="process"/>
+    <text x="825" y="1151" class="process-number">4.0</text>
+    <text x="825" y="1185" class="process-text">Evacuation Center Management</text>
+
+    <rect x="640" y="1360" width="370" height="100" rx="12" class="process"/>
+    <text x="825" y="1391" class="process-number">5.0</text>
+    <text x="825" y="1425" class="process-text">Evacuee Monitoring</text>
+
+    <rect x="640" y="1600" width="370" height="100" rx="12" class="process"/>
+    <text x="825" y="1631" class="process-number">6.0</text>
+    <text x="825" y="1665" class="process-text">Report Generation</text>
+  </g>
+
+  <!-- Data stores. -->
+  <g>
+    <rect x="1130" y="505" width="275" height="65" rx="32" class="store"/>
+    <text x="1267" y="544" text-anchor="middle" class="store-text">D1 Authentication Accounts</text>
+
+    <rect x="1130" y="745" width="275" height="65" rx="32" class="store"/>
+    <text x="1267" y="784" text-anchor="middle" class="store-text">D2 User Profiles</text>
+
+    <rect x="1130" y="985" width="275" height="65" rx="32" class="store"/>
+    <text x="1267" y="1011" text-anchor="middle" class="store-text">D3 Announcements</text>
+    <text x="1267" y="1033" text-anchor="middle" class="store-text">and Flood-Risk Areas</text>
+
+    <rect x="1130" y="1225" width="275" height="65" rx="32" class="store"/>
+    <text x="1267" y="1264" text-anchor="middle" class="store-text">D4 Evacuation Centers</text>
+
+    <rect x="1130" y="1465" width="275" height="65" rx="32" class="store"/>
+    <text x="1267" y="1491" text-anchor="middle" class="store-text">D5 Evacuee Records</text>
+    <text x="1267" y="1513" text-anchor="middle" class="store-text">and History</text>
+  </g>
+
+  <!-- Flow labels. -->
+  <g class="label">
+    <text x="1250" y="416" text-anchor="middle">Registration details and login credentials</text>
+    <text x="1280" y="458" text-anchor="middle">Account confirmation and login status</text>
+    <text x="610" y="653" text-anchor="end">Staff account and user changes</text>
+    <text x="610" y="693" text-anchor="end">User list and profile details</text>
+    <text x="625" y="893" text-anchor="end">Alert details and flood-risk updates</text>
+    <text x="405" y="918" text-anchor="middle">Barangay alert details</text>
+    <text x="425" y="948" text-anchor="middle">Alerts and notices for staff</text>
+    <text x="1310" y="897" text-anchor="middle">Alerts and warnings</text>
+    <text x="625" y="1133" text-anchor="end">Center details and capacity</text>
+    <text x="1295" y="1137" text-anchor="middle">Center locations and available slots</text>
+    <text x="390" y="1373" text-anchor="middle">Resident QR and check-in / check-out details</text>
+    <text x="410" y="1413" text-anchor="middle">Evacuee list and status</text>
+    <text x="1280" y="1377" text-anchor="middle">Check-in history and evacuation status</text>
+    <text x="530" y="1638" text-anchor="middle">Evacuee reports</text>
+
+    <text x="845" y="577">Registered profile</text>
+    <text x="845" y="817">Recipient information</text>
+    <text x="845" y="1297">Center and available-slot data</text>
+    <text x="845" y="1537">Evacuation history</text>
+
+    <text x="1100" y="486">Account data</text>
+    <text x="1100" y="568">Auth status</text>
+    <text x="1100" y="726">Profile changes</text>
+    <text x="1100" y="808">Profiles</text>
+    <text x="1100" y="966">Alert / risk data</text>
+    <text x="1100" y="1048">Saved alerts</text>
+    <text x="1100" y="1206">Center changes</text>
+    <text x="1100" y="1288">Center details</text>
+    <text x="1100" y="1446">Check-in record</text>
+    <text x="1100" y="1528">Evacuee records</text>
+  </g>
+
+  <line x1="120" y1="1850" x2="1680" y2="1850" stroke="#c7d4d4" stroke-width="2"/>
+  <text x="900" y="1890" text-anchor="middle" class="caption">Arrows show the direction of data movement. D1–D5 identify data stores.</text>
+  <text x="900" y="1920" text-anchor="middle" class="caption">The numbered processes show how the system handles information for each external entity.</text>
+</svg>

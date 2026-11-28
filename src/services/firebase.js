@@ -5,6 +5,7 @@ import {
   createUserWithEmailAndPassword,
   getAuth,
   signInWithEmailAndPassword,
+  sendPasswordResetEmail,
   signOut,
   updatePassword,
   updateProfile,
@@ -28,6 +29,7 @@ import {
   serverTimestamp,
   where,
 } from "firebase/firestore";
+import { mergeAnnouncements } from "./announcements.js"
 
 // Your web app's Firebase configuration
 // For Firebase JS SDK v7.20.0 and later, measurementId is optional
@@ -49,11 +51,9 @@ const db = getFirestore(app);
 
 export { db };
 
-export async function syncUserProfile(user, extraData = {}, firestoreInstance = db) {
+export async function syncUserProfile(user, extraData = {}, firestoreInstance = db, { createOnly = false } = {}) {
   const userDocRef = doc(firestoreInstance, "users", user.uid)
-  const userSnapshot = await getDoc(userDocRef)
-
-  const profile = {
+  const buildProfile = (userSnapshot) => ({
     uid: user.uid,
     email: user.email,
     name: user.displayName || extraData.name || "",
@@ -70,8 +70,20 @@ export async function syncUserProfile(user, extraData = {}, firestoreInstance = 
     updatedAt: serverTimestamp(),
     ...(extraData.idPhotoUrl ? { idPhotoUrl: extraData.idPhotoUrl } : {}),
     ...(userSnapshot.exists() ? {} : { createdAt: serverTimestamp() }),
+  })
+
+  if (createOnly) {
+    return runTransaction(firestoreInstance, async (transaction) => {
+      const userSnapshot = await transaction.get(userDocRef)
+      if (userSnapshot.exists()) return userSnapshot.data()
+      const profile = buildProfile(userSnapshot)
+      transaction.set(userDocRef, profile)
+      return profile
+    })
   }
 
+  const userSnapshot = await getDoc(userDocRef)
+  const profile = buildProfile(userSnapshot)
   await setDoc(userDocRef, profile, { merge: true })
   return profile
 }
@@ -133,6 +145,36 @@ export async function changeCurrentUserPassword(password) {
   await updatePassword(user, password)
 }
 
+export async function sendCurrentUserPasswordResetEmail() {
+  const user = auth.currentUser
+  if (!user || !user.email) throw new Error("You must be signed in with an email address to request a reset link.")
+  if (!user.providerData.some((provider) => provider.providerId === "password")) {
+    throw new Error("This account does not use an EvacReady email/password login. If you use Google Sign-In, manage your Google password in your Google Account.")
+  }
+  await sendPasswordResetEmail(auth, user.email)
+}
+
+export async function queuePasswordChangeNotice() {
+  const user = auth.currentUser
+  if (!user) throw new Error("You must be signed in to request a password-change notice.")
+
+  const lockRef = doc(db, "passwordNoticeLocks", user.uid)
+  const noticeRef = doc(collection(db, "passwordNoticeEmails"))
+  await runTransaction(db, async (transaction) => {
+    await transaction.get(lockRef)
+    transaction.set(lockRef, { requestedAt: serverTimestamp(), noticeId: noticeRef.id })
+    transaction.set(noticeRef, {
+      recipientUid: user.uid,
+      toUids: [user.uid],
+      requestedAt: serverTimestamp(),
+      message: {
+        subject: "Your EvacReady password was changed",
+        text: "Your EvacReady password was changed. If you did not make this change, reset your password and contact the EvacReady administrators.",
+      },
+    })
+  })
+}
+
 export async function setCurrentStaffStatus(status) {
   const user = auth.currentUser
   if (!user) return
@@ -151,7 +193,7 @@ export async function signInWithGoogle() {
     name: user.displayName || "",
     role: "user",
     provider: "google",
-  })
+  }, db, { createOnly: true })
 
   return user
 }
@@ -481,7 +523,7 @@ export function subscribeToFloodProneBarangays(callback, onError) {
   }, onError)
 }
 
-export function subscribeToFloodProneStatus(barangay, callback) {
+export function subscribeToFloodProneStatus(barangay, callback, onError) {
   const normalizedBarangay = (barangay || "").trim()
   if (!normalizedBarangay) {
     callback(false)
@@ -494,7 +536,7 @@ export function subscribeToFloodProneStatus(barangay, callback) {
   )
   return onSnapshot(barangayQuery, (snapshot) => callback(!snapshot.empty), (error) => {
     console.error("Error subscribing to flood-prone status:", error)
-    callback(false)
+    if (onError) onError(error)
   })
 }
 
@@ -523,7 +565,7 @@ export async function setFloodProneBarangay(barangay, isFloodProne) {
 // Live-subscribes to the "users" collection, optionally filtered by role and/or barangay.
 // Both are compared client-side (trimmed, case-insensitive) since manually edited
 // records can differ in casing/whitespace from the dropdown-selected/registered value.
-export function subscribeToUsers({ role, barangay } = {}, callback) {
+export function subscribeToUsers({ role, barangay } = {}, callback, onError) {
   const normalizedRole = role ? role.trim().toLowerCase() : ""
   const normalizedBarangay = normalizeBarangay(barangay)
 
@@ -538,7 +580,8 @@ export function subscribeToUsers({ role, barangay } = {}, callback) {
     callback(users)
   }, (error) => {
     console.error("Error subscribing to users:", error)
-    callback([])
+    if (onError) onError(error)
+    else callback([])
   })
 }
 
@@ -586,10 +629,19 @@ export async function updateCurrentUserProfile({ name, phone, barangay }) {
   ])
 }
 
-export async function markCurrentUserNotificationsRead() {
+export async function markCurrentUserNotificationsRead(readAt) {
   const user = auth.currentUser
-  if (!user) return
-  await updateDoc(doc(db, "users", user.uid), { lastNotificationReadAt: serverTimestamp() })
+  if (!user) throw new Error("You must be signed in to mark notifications as read.")
+  if (!readAt) throw new Error("A notification timestamp is required.")
+  const userRef = doc(db, "users", user.uid)
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(userRef)
+    if (!snapshot.exists()) throw new Error("Your user profile could not be found.")
+    const lastRead = snapshot.data().lastNotificationReadAt
+    if (!lastRead || lastRead.toMillis() < readAt.toMillis()) {
+      transaction.update(userRef, { lastNotificationReadAt: readAt })
+    }
+  })
 }
 
 export async function deleteUserProfile(uid) {
@@ -796,7 +848,7 @@ export async function deleteTeamChatMessage(messageId) {
 
 // Merges the general audience query with a barangay-scoped query so residents/staff
 // only ever request documents their security rules allow (no partial-access list queries).
-export function subscribeToAnnouncements(callback, audiences = null, barangayScope = null, onError = null) {
+export function subscribeToAnnouncements(callback, audiences = null, barangayScope = null, onError = null, includeStatus = false) {
   const generalAudiences = audiences ? audiences.filter((audience) => !["barangay", "selected"].includes(audience)) : null
   const includeBarangay = Boolean(audiences && audiences.includes("barangay") && barangayScope)
   const includeSelected = Boolean(audiences && audiences.includes("selected") && auth.currentUser)
@@ -804,12 +856,13 @@ export function subscribeToAnnouncements(callback, audiences = null, barangaySco
   let generalResults = []
   let barangayResults = []
   let selectedResults = []
+  const pending = new Set()
+  let hasError = false
 
   const emit = () => {
-    const merged = [...new Map([...generalResults, ...barangayResults, ...selectedResults]
-      .map((announcement) => [announcement.id, announcement])).values()]
-      .sort((first, second) => (second.createdAt?.toMillis?.() || 0) - (first.createdAt?.toMillis?.() || 0))
-    callback(merged)
+    const merged = mergeAnnouncements(generalResults, barangayResults, selectedResults.flat())
+    if (includeStatus) callback(merged, { ready: pending.size === 0, hasError })
+    else callback(merged)
   }
 
   const unsubscribers = []
@@ -820,13 +873,23 @@ export function subscribeToAnnouncements(callback, audiences = null, barangaySco
     ? query(collection(db, "announcements"), where("audience", generalAudiences.length === 1 ? "==" : "in", generalAudiences))
     : null
 
+  if (generalQuery) pending.add("general")
+  if (includeBarangay) pending.add("barangay")
+  if (includeSelected) {
+    pending.add("selected-author")
+    pending.add("selected-recipient")
+  }
+
   if (generalQuery) {
-    unsubscribers.push(onSnapshot(generalQuery, (snapshot) => {
+    unsubscribers.push(onSnapshot(generalQuery, { includeMetadataChanges: true }, (snapshot) => {
       generalResults = snapshot.docs.map((announcementDoc) => ({ id: announcementDoc.id, ...announcementDoc.data() }))
+      if (!snapshot.metadata.fromCache) pending.delete("general")
       emit()
     }, (error) => {
       console.error("Error subscribing to announcements:", error)
       generalResults = []
+      pending.delete("general")
+      hasError = true
       emit()
       onError?.(error)
     }))
@@ -838,12 +901,15 @@ export function subscribeToAnnouncements(callback, audiences = null, barangaySco
       where("audience", "==", "barangay"),
       where("barangay", "==", barangayScope),
     )
-    unsubscribers.push(onSnapshot(barangayQuery, (snapshot) => {
+    unsubscribers.push(onSnapshot(barangayQuery, { includeMetadataChanges: true }, (snapshot) => {
       barangayResults = snapshot.docs.map((announcementDoc) => ({ id: announcementDoc.id, ...announcementDoc.data() }))
+      if (!snapshot.metadata.fromCache) pending.delete("barangay")
       emit()
     }, (error) => {
       console.error("Error subscribing to barangay announcements:", error)
       barangayResults = []
+      pending.delete("barangay")
+      hasError = true
       emit()
       onError?.(error)
     }))
@@ -854,6 +920,7 @@ export function subscribeToAnnouncements(callback, audiences = null, barangaySco
     const updateSelectedResults = (index, snapshot) => {
       const results = snapshot.docs.map((announcementDoc) => ({ id: announcementDoc.id, ...announcementDoc.data() }))
       selectedResults[index] = results
+      if (!snapshot.metadata.fromCache) pending.delete(index === 0 ? "selected-author" : "selected-recipient")
       emit()
     }
     const selectedQueries = [
@@ -865,9 +932,11 @@ export function subscribeToAnnouncements(callback, audiences = null, barangaySco
       ),
     ]
     selectedQueries.forEach((selectedQuery, index) => {
-      unsubscribers.push(onSnapshot(selectedQuery, (snapshot) => updateSelectedResults(index, snapshot), (error) => {
+      unsubscribers.push(onSnapshot(selectedQuery, { includeMetadataChanges: true }, (snapshot) => updateSelectedResults(index, snapshot), (error) => {
         console.error("Error subscribing to selected-recipient announcements:", error)
         selectedResults[index] = []
+        pending.delete(index === 0 ? "selected-author" : "selected-recipient")
+        hasError = true
         emit()
         onError?.(error)
       }))

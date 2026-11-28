@@ -255,19 +255,25 @@ function logDocumentUrl(env, announcementId, recipientUid) {
   return `${documentUrl(env, 'announcements', announcementId)}/smsDeliveryLogs/${encodeURIComponent(recipientUid)}`
 }
 
-function smsLogFields(entry) {
+function smsLogResultFields(entry) {
   return {
-    provider: { stringValue: 'iprogsms' },
-    recipientUid: { stringValue: entry.recipientUid },
-    phoneNumber: { stringValue: entry.phoneNumber },
     status: { stringValue: entry.status },
     providerMessageId: { stringValue: String(entry.providerMessageId || '').slice(0, 200) },
     providerStatus: { stringValue: String(entry.providerStatus || '').slice(0, 40) },
     providerMessage: { stringValue: String(entry.providerMessage || '').slice(0, 500) },
     providerResponse: { stringValue: serializeProviderResponse(entry.providerResponse) },
     errorCode: { stringValue: entry.errorCode || '' },
-    createdAt: { timestampValue: entry.createdAt || new Date().toISOString() },
     updatedAt: { timestampValue: new Date().toISOString() },
+  }
+}
+
+function smsLogFields(entry) {
+  return {
+    provider: { stringValue: 'iprogsms' },
+    recipientUid: { stringValue: entry.recipientUid },
+    phoneNumber: { stringValue: entry.phoneNumber },
+    createdAt: { timestampValue: entry.createdAt || new Date().toISOString() },
+    ...smsLogResultFields(entry),
   }
 }
 
@@ -282,9 +288,15 @@ async function createSmsLog(env, token, announcementId, entry) {
 }
 
 async function updateSmsLog(env, token, announcementId, entry) {
-  return firestoreRequest(logDocumentUrl(env, announcementId, entry.recipientUid), token, {
+  const url = new URL(logDocumentUrl(env, announcementId, entry.recipientUid))
+  const fields = smsLogResultFields(entry)
+  for (const field of Object.keys(fields)) {
+    url.searchParams.append('updateMask.fieldPaths', field)
+  }
+  url.searchParams.set('currentDocument.exists', 'true')
+  return firestoreRequest(url, token, {
     method: 'PATCH',
-    body: JSON.stringify({ fields: smsLogFields(entry) }),
+    body: JSON.stringify({ fields }),
     operation: 'Updating the recipient SMS log',
   })
 }

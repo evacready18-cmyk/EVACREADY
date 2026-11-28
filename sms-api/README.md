@@ -110,6 +110,13 @@ from the app. A successful API submission is shown and logged as **queued**;
 verify receipt on the test phone separately. Do not use a third party's number
 without their authorization.
 
+If the app reports that IPROG accepted a message but the recipient SMS log
+failed with HTTP 403, make sure the current Worker and Firestore rules have
+both been deployed using the commands above. The SMS may already have reached
+the phone even if its log was not updated, so check receipt before sending
+again to avoid a duplicate. Redeploying the Worker does not repair earlier
+delivery logs.
+
 The Worker converts valid Philippine numbers to `639XXXXXXXXX` and rejects
 invalid numbers. It checks Firebase authentication, sender role, staff
 barangay scope, saved recipient list, and recipient roles before sending. Each

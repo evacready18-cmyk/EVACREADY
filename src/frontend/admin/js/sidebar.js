@@ -34,7 +34,10 @@ const Sidebar = ({ current, navigate, onLogout }) => {
         },
         isMenuOpen ? React.createElement(X, { 'aria-hidden': true, size: 22 }) : React.createElement(Menu, { 'aria-hidden': true, size: 22 }),
       ),
-      React.createElement('div', { className: 'sidebar-brand' }, 'EVACREADY'),
+      React.createElement('div', { className: 'sidebar-brand system-brand' },
+        React.createElement('img', { className: 'system-brand__logo', src: '/evacready-logo.png?v=2', alt: '' }),
+        'EVACREADY',
+      ),
     ),
     React.createElement(
       'nav',
