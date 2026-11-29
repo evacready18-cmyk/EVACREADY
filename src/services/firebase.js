@@ -114,7 +114,7 @@ export async function registerWithEmailPassword({ email, password, name, role = 
 
 // Creates a Firebase Auth account for a staff member using a temporary secondary
 // app instance so the admin's own signed-in session is not replaced in the process.
-export async function createStaffAccount({ email, password, name, barangay = "" }) {
+export async function createStaffAccount({ email, password, name, phone = "", barangay = "" }) {
   const secondaryApp = initializeApp(firebaseConfig, `Secondary-${Date.now()}`)
   const secondaryAuth = getAuth(secondaryApp)
   try {
@@ -122,7 +122,7 @@ export async function createStaffAccount({ email, password, name, barangay = "" 
     await updateProfile(credential.user, { displayName: name })
     // The primary session remains the authenticated admin, which authorizes creation
     // of the staff profile without allowing residents to assign themselves this role.
-    await syncUserProfile(credential.user, { name, role: "staff", barangay, provider: "email" })
+    await syncUserProfile(credential.user, { name, role: "staff", phone, barangay, provider: "email" })
     return credential.user
   } finally {
     await signOut(secondaryAuth)

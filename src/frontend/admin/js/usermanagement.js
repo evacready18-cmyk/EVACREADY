@@ -1,7 +1,7 @@
 import React from 'react'
 import '../css/usermanagement.css'
 import { BARANGAYS } from '../../data/barangays.js'
-import { activateResidentAtCenter, createStaffAccount, deactivateResidentFromCenter, subscribeToEvacuationCenters, subscribeToUsers, updateUserProfileFields, deleteUserProfile } from '../../../services/firebase.js'
+import { activateResidentAtCenter, createStaffAccount, deactivateResidentFromCenter, normalizeSmsPhone, subscribeToEvacuationCenters, subscribeToUsers, updateUserProfileFields, deleteUserProfile } from '../../../services/firebase.js'
 
 const section = React.createElement
 
@@ -55,6 +55,7 @@ function UserManagementPage({ allowedRole = 'Staff', barangay = '' } = {}) {
     name: '',
     email: '',
     password: '',
+    phone: '',
     barangay: '',
   })
 
@@ -184,8 +185,14 @@ function UserManagementPage({ allowedRole = 'Staff', barangay = '' } = {}) {
   }
 
   const handleCreateStaff = async () => {
-    if (!staffForm.name.trim() || !staffForm.email.trim() || !staffForm.password.trim() || !staffForm.barangay.trim()) {
+    if (!staffForm.name.trim() || !staffForm.email.trim() || !staffForm.password.trim() || !staffForm.phone.trim() || !staffForm.barangay.trim()) {
       alert('Please fill in all fields')
+      return
+    }
+
+    const phone = normalizeSmsPhone(staffForm.phone)
+    if (!phone) {
+      alert('Please enter a valid Philippine mobile number (09XXXXXXXXX or +639XXXXXXXXX)')
       return
     }
 
@@ -200,6 +207,7 @@ function UserManagementPage({ allowedRole = 'Staff', barangay = '' } = {}) {
         email: staffForm.email,
         password: staffForm.password,
         name: staffForm.name,
+        phone,
         barangay: staffForm.barangay,
       })
 
@@ -210,7 +218,7 @@ function UserManagementPage({ allowedRole = 'Staff', barangay = '' } = {}) {
 
       setShowCreateStaff(false)
       setShowStaffPassword(false)
-      setStaffForm({ name: '', email: '', password: '', barangay: '' })
+      setStaffForm({ name: '', email: '', password: '', phone: '', barangay: '' })
       alert(`Staff account created successfully!\n\nEmail: ${firebaseUser.email}\nPassword: ${staffForm.password}\n\nThe account is now available in Firebase and can be used to log in to the system.`)
     } catch (error) {
       console.error('Error creating staff account:', error)
@@ -224,7 +232,7 @@ function UserManagementPage({ allowedRole = 'Staff', barangay = '' } = {}) {
   const handleCloseCreateStaff = () => {
     setShowCreateStaff(false)
     setShowStaffPassword(false)
-    setStaffForm({ name: '', email: '', password: '', barangay: '' })
+    setStaffForm({ name: '', email: '', password: '', phone: '', barangay: '' })
   }
 
   return section(
@@ -538,6 +546,21 @@ function UserManagementPage({ allowedRole = 'Staff', barangay = '' } = {}) {
               'aria-label': showStaffPassword ? 'Hide password' : 'Show password',
             }, showStaffPassword ? 'Hide' : 'Show'),
             section('small', { className: 'password-hint' }, 'Password must be at least 8 characters and contain an uppercase letter and a special character'),
+          ),
+          section(
+            'div',
+            { className: 'form-group' },
+            section('label', null, 'Phone Number *'),
+            section('input', {
+              type: 'tel',
+              inputMode: 'tel',
+              autoComplete: 'tel',
+              value: staffForm.phone,
+              onChange: (e) => setStaffForm({ ...staffForm, phone: e.target.value }),
+              placeholder: '09XXXXXXXXX or +639XXXXXXXXX',
+              className: 'modal-input',
+            }),
+            section('small', { className: 'password-hint' }, 'Used to receive SMS alerts'),
           ),
           section(
             'div',
