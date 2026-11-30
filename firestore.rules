@@ -306,7 +306,7 @@ service cloud.firestore {
       allow read: if isAdmin() ||
         (isStaff() && resource.data.audience in ['staff', 'evacuees', 'all']) ||
         (isResident() && resource.data.audience == 'all') ||
-        (isResident() && resource.data.audience == 'evacuees') ||
+        (isResident() && resource.data.audience == 'evacuees' && callerProfile().status == 'Active') ||
         resource.data.authorUid == request.auth.uid ||
         (resource.data.audience == 'selected' &&
           'recipientUids' in resource.data &&
