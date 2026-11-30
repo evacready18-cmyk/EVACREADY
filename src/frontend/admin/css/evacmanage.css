@@ -253,6 +253,22 @@
   opacity: 0.55;
 }
 
+.evacuee-delete-btn {
+  border: none;
+  border-radius: 8px;
+  background: #b91c1c;
+  color: #ffffff;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.evacuee-delete-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .qr-scanner-overlay {
   position: fixed;
   inset: 0;

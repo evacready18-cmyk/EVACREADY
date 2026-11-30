@@ -1,7 +1,7 @@
 import React from 'react'
 import { Html5Qrcode } from 'html5-qrcode'
 import '../css/evacmanage.css'
-import { activateResidentAtCenter, deactivateResidentFromCenter, getUserProfile, subscribeToActiveEvacuees, subscribeToEvacuationCenters } from '../../../services/firebase.js'
+import { activateResidentAtCenter, deactivateResidentFromCenter, deleteEvacueeRecord, getUserProfile, subscribeToActiveEvacuees, subscribeToEvacuationCenters } from '../../../services/firebase.js'
 import { BARANGAYS } from '../../data/barangays.js'
 
 function formatCheckInDate(timestamp) {
@@ -35,6 +35,7 @@ function EvacManagePage({ barangay = '' }) {
   const [manualCode, setManualCode] = React.useState('')
   const [scannerError, setScannerError] = React.useState('')
   const [isProcessingScan, setIsProcessingScan] = React.useState(false)
+  const [deletingId, setDeletingId] = React.useState('')
 
   React.useEffect(() => subscribeToActiveEvacuees({ barangay }, setEvacuees), [barangay])
   React.useEffect(() => subscribeToEvacuationCenters(setCenters), [])
@@ -51,6 +52,18 @@ function EvacManagePage({ barangay = '' }) {
     setIsScannerOpen(false)
     setScannerError('')
     setManualCode('')
+  }
+
+  const handleDelete = async (evacuee) => {
+    if (!window.confirm(`Remove ${evacuee.residentName || 'this resident'} from the evacuees list? Their visit history will be kept.`)) return
+    setDeletingId(evacuee.id)
+    try {
+      await deleteEvacueeRecord(evacuee.id)
+    } catch (error) {
+      alert(`Unable to remove evacuee record: ${error.message}`)
+    } finally {
+      setDeletingId('')
+    }
   }
 
   const handleScannedResident = async (value) => {
@@ -141,7 +154,7 @@ function EvacManagePage({ barangay = '' }) {
       <div className="evacuees-card">
         <table className="detail-table">
           <thead>
-            <tr><th>RESIDENT</th><th>CONTACT NUMBER</th><th>BARANGAY</th><th>EVACUATION CENTER</th><th>CHECK-IN TIME</th><th>CHECK-OUT TIME</th><th>STATUS</th></tr>
+            <tr><th>RESIDENT</th><th>CONTACT NUMBER</th><th>BARANGAY</th><th>EVACUATION CENTER</th><th>CHECK-IN TIME</th><th>CHECK-OUT TIME</th><th>STATUS</th>{barangay && <th>ACTION</th>}</tr>
           </thead>
           <tbody>
             {filteredEvacuees.map((evacuee) => (
@@ -153,9 +166,10 @@ function EvacManagePage({ barangay = '' }) {
                 <td>{formatCheckInDate(evacuee.checkedInAt)}</td>
                 <td>{formatCheckOutDate(evacuee.checkedOutAt, evacuee.status)}</td>
                 <td><span className={`status-pill ${evacuee.status === 'Active' ? 'status-evacuated' : 'status-discharged'}`}>{evacuee.status}</span></td>
+                {barangay && <td><button className="evacuee-delete-btn" type="button" disabled={Boolean(deletingId) || evacuee.status !== 'Checked out'} title={evacuee.status !== 'Checked out' ? 'Check out this resident before removing the record.' : 'Remove this record'} aria-label={`Delete evacuee record for ${evacuee.residentName}`} onClick={() => handleDelete(evacuee)}>{deletingId === evacuee.id ? 'Deleting...' : 'Delete'}</button></td>}
               </tr>
             ))}
-            {!filteredEvacuees.length && <tr><td colSpan="7" className="no-data">No evacuee records found{barangay ? ` in ${barangay}` : ''}.</td></tr>}
+            {!filteredEvacuees.length && <tr><td colSpan={barangay ? 8 : 7} className="no-data">No evacuee records found{barangay ? ` in ${barangay}` : ''}.</td></tr>}
           </tbody>
         </table>
         <div className="table-footer"><span>Showing {filteredEvacuees.length} evacuee records</span></div>

@@ -389,6 +389,7 @@ service cloud.firestore {
       allow list: if isAuthenticated() && (isAdmin() || isStaffForBarangay(resource.data.barangay));
       allow create: if isAdmin() || isStaffForBarangay(request.resource.data.barangay);
       allow update: if isAdmin() || isStaffForBarangay(resource.data.barangay);
+      allow delete: if isStaffForBarangay(resource.data.barangay) && resource.data.status == 'Checked out';
     }
 
     // One document for each evacuation visit, retained after checkout for reports.

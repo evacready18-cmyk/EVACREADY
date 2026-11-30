@@ -457,6 +457,10 @@ export function subscribeToActiveEvacuees({ barangay = "" } = {}, callback) {
   })
 }
 
+export async function deleteEvacueeRecord(residentUid) {
+  await deleteDoc(doc(db, "evacuees", residentUid))
+}
+
 export function subscribeToEvacueeHistory({ barangay = "" } = {}, callback) {
   const records = collection(db, "evacueeHistory")
   const historyQuery = barangay ? query(records, where("barangay", "==", barangay)) : records

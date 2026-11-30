@@ -312,26 +312,8 @@
 }
 
 .alert-status {
-  border-radius: 16px;
-  padding: 14px 16px;
   font-size: 14px;
 }
-
-.alert-status--success {
-  background: #d1fae5;
-  color: #065f46;
-}
-
-.alert-status--error {
-  background: #fee2e2;
-  color: #991b1b;
-}
-
-.alert-status--warning {
-  background: #fef3c7;
-  color: #92400e;
-}
-
 
 .notification-panel {
   display: flex;
