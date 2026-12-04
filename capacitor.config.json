@@ -1,0 +1,10 @@
+{
+  "appId": "com.evacready.resident",
+  "appName": "EvacReady",
+  "webDir": "dist",
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": ["sound", "alert"]
+    }
+  }
+}

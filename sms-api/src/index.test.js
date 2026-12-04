@@ -8,8 +8,19 @@ const env = {
   IPROG_SMS_API_TOKEN: 'test-token',
 }
 
-for (const providerAccepted of [true, false]) {
-  test(`persists the recipient log when IPROG ${providerAccepted ? 'accepts' : 'rejects'} the SMS`, async () => {
+for (const { audience, role, status, centerId, providerAccepted, allowed } of [
+  { audience: 'selected', role: 'user', providerAccepted: true, allowed: true },
+  { audience: 'selected', role: 'user', providerAccepted: false, allowed: true },
+  { audience: 'all', role: 'user', status: 'Inactive', providerAccepted: true, allowed: true },
+  { audience: 'all', role: 'user', status: 'Active', centerId: 'center', providerAccepted: true, allowed: true },
+  { audience: 'all', role: 'staff', providerAccepted: true, allowed: false },
+  { audience: 'evacuees', role: 'user', status: 'Active', centerId: 'center', providerAccepted: true, allowed: true },
+  { audience: 'evacuees', role: 'user', status: 'Active', providerAccepted: true, allowed: false },
+  { audience: 'evacuees', role: 'user', status: 'Inactive', centerId: 'center', providerAccepted: true, allowed: false },
+  { audience: 'staff', role: 'staff', providerAccepted: true, allowed: true },
+  { audience: 'staff', role: 'user', providerAccepted: true, allowed: false },
+]) {
+  test(`${audience} SMS ${allowed ? 'accepts' : 'rejects'} ${role} ${status || ''}${centerId ? ' at a center' : ''}${!providerAccepted ? ' when IPROG fails' : ''}`, async () => {
     const originalFetch = globalThis.fetch
     let log
     let announcementDelivery
@@ -17,8 +28,10 @@ for (const providerAccepted of [true, false]) {
     let logUpdateFields
     const sender = { role: { stringValue: 'admin' } }
     const recipient = {
-      role: { stringValue: 'user' },
+      role: { stringValue: role },
       phone: { stringValue: '09123456789' },
+      ...(status && { status: { stringValue: status } }),
+      ...(centerId && { evacuationCenterId: { stringValue: centerId } }),
     }
 
     globalThis.fetch = async (input, options = {}) => {
@@ -67,7 +80,7 @@ for (const providerAccepted of [true, false]) {
           updateTime: '2026-01-01T00:00:00Z',
           fields: {
             channel: { stringValue: 'sms' },
-            audience: { stringValue: 'selected' },
+            audience: { stringValue: audience },
             authorUid: { stringValue: 'sender' },
             recipientUids: { arrayValue: { values: [{ stringValue: 'recipient' }] } },
             title: { stringValue: 'Warning' },
@@ -87,7 +100,11 @@ for (const providerAccepted of [true, false]) {
       const response = await worker.fetch(request, env)
       const result = await response.json()
 
-      assert.equal(response.status, 200, JSON.stringify(result))
+      assert.equal(response.status, allowed ? 200 : 403, JSON.stringify(result))
+      if (!allowed) {
+        assert.equal(log, undefined)
+        return
+      }
       assert.equal(result.delivery.status, providerAccepted ? 'queued' : 'failed')
       assert.equal(result.delivery.warning, undefined)
       assert.equal(log.status.stringValue, providerAccepted ? 'queued' : 'failed')

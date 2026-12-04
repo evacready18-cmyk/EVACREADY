@@ -418,8 +418,9 @@ async function handleSendAlert(request, env) {
       : recipientRole !== requiredRole) {
       return { status: 403, body: { error: 'The recipient list does not match the alert audience.' } }
     }
-    if (announcementValues.audience === 'evacuees' && stringField(fields, 'status') !== 'Active') {
-      return { status: 403, body: { error: 'The recipient list includes a resident who is not checked in.' } }
+    if (announcementValues.audience === 'evacuees' &&
+      (stringField(fields, 'status') !== 'Active' || !stringField(fields, 'evacuationCenterId').trim())) {
+      return { status: 403, body: { error: 'The recipient list includes a resident who is not checked in at an evacuation center.' } }
     }
     if (announcementValues.audience === 'barangay' &&
       normalizeBarangay(stringField(fields, 'barangay')) !== normalizeBarangay(announcementValues.barangay)) {

@@ -233,6 +233,7 @@
 }
 
 .team-chat-launcher {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -254,6 +255,23 @@
 
 .team-chat-launcher span:first-child {
   font-size: 18px;
+}
+
+.team-chat-launcher__badge {
+  position: absolute;
+  top: -6px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 1;
 }
 
 .team-chat-panel {

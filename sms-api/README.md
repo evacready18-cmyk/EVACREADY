@@ -10,6 +10,11 @@ An IPROG success response means the provider accepted/queued the request. It is
 recorded as `queued`, **not** `delivered`; a delivery receipt is not currently
 configured.
 
+Verified residents can report that they received an SMS from their alert
+notification page. The administrator sees a count
+of these self-reports; it is not a carrier delivery receipt or proof that
+every recipient received the message. Each resident can confirm an alert once.
+
 ## 1. Prepare an IPROG SMS account
 
 1. Register for an account at [IPROG SMS](https://www.iprogsms.com/).
@@ -125,3 +130,10 @@ response are recorded below the announcement in
 `smsDeliveryLogs/{recipientUid}`. Invalid tokens, insufficient credits, invalid
 numbers, and provider/network failures are recorded as failures. No live SMS
 is sent as part of setup or deployment.
+
+Administrators can target all resident accounts (active or inactive), active
+residents assigned to an evacuation center, or staff accounts. These alerts
+are also available in the corresponding verified resident or staff notification
+page. SMS requires a valid saved phone number and provider acceptance does not
+confirm delivery. Deploy the updated frontend, Worker, and Firestore rules
+together when changing alert audience behavior.

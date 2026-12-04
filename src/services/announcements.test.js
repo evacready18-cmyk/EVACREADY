@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mergeAnnouncements } from './announcements.js'
+import { isResidentCheckedIn, mergeAnnouncements, residentAnnouncementAudiences } from './announcements.js'
 
 const alert = (id, time) => ({ id, createdAt: { toMillis: () => time } })
 
@@ -19,4 +19,19 @@ test('keeps alerts with pending timestamps after timestamped alerts', () => {
     mergeAnnouncements([{ id: 'pending', createdAt: null }], [alert('received', 100)]).map((announcement) => announcement.id),
     ['received', 'pending'],
   )
+})
+
+test('resident audiences include evacuee alerts only while checked in at a center', () => {
+  for (const profile of [
+    { status: 'Inactive', evacuationCenterId: 'center' },
+    { status: 'Active', evacuationCenterId: '' },
+    { status: 'Active' },
+    { status: 'Active', evacuationCenterId: '  ' },
+  ]) {
+    assert.equal(isResidentCheckedIn(profile), false)
+    assert.deepEqual(residentAnnouncementAudiences(profile), ['all', 'barangay', 'selected'])
+  }
+  const active = { status: 'Active', evacuationCenterId: 'center' }
+  assert.equal(isResidentCheckedIn(active), true)
+  assert.deepEqual(residentAnnouncementAudiences(active), ['all', 'barangay', 'selected', 'evacuees'])
 })

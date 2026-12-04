@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">EvacReady</string>
+    <string name="title_activity_main">EvacReady</string>
+    <string name="package_name">com.evacready.resident</string>
+    <string name="custom_url_scheme">com.evacready.resident</string>
+</resources>

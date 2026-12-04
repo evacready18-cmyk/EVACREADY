@@ -1,5 +1,5 @@
 import './App.css'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Sidebar from './frontend/admin/js/sidebar.js'
 import LoginHomepage from './frontend/login.jsx'
 import RegisterForm from './frontend/register.jsx'
@@ -17,6 +17,7 @@ import StaffSection from './frontend/staff/js/section.jsx'
 import UserSidebar from './frontend/user/js/sidebar.jsx'
 import UserSection from './frontend/user/js/section.jsx'
 import TeamChat from './frontend/team-chat.jsx'
+import { createResidentPush } from './services/resident-push.js'
 
 const ADMIN_PAGES = new Set([
   'admin-dashboard', 'home', 'dashboard', 'flood-prone', 'evacuationcenter-add',
@@ -44,6 +45,8 @@ function App() {
   const [isResidentVerified, setIsResidentVerified] = useState(false)
   const [googleUser, setGoogleUser] = useState(null)
   const [googleProfile, setGoogleProfile] = useState(null)
+  const [pushError, setPushError] = useState('')
+  const pushRef = useRef(null)
 
   const getAdminPage = (uid) => {
     try {
@@ -94,6 +97,18 @@ function App() {
     })
     return unsubscribe
   }, [currentUid])
+
+  useEffect(() => {
+    if (!currentUid || googleProfile?.uid !== currentUid || googleProfile.role !== 'user' || !isResidentVerified) return undefined
+    const registration = createResidentPush(currentUid, setPushError, () => setPage('user-announcement'))
+    if (!registration) return undefined
+    pushRef.current = registration
+    registration.start()
+    return () => {
+      if (pushRef.current === registration) pushRef.current = null
+      registration.stop().catch((error) => console.error('Error stopping push notifications:', error))
+    }
+  }, [currentUid, googleProfile?.uid, googleProfile?.role, isResidentVerified])
 
   // Resolves role/barangay from the Firestore profile (authoritative, cross-device),
   // falling back to the localStorage values used for legacy/manually-created accounts.
@@ -231,10 +246,13 @@ function App() {
 
   const handleLogout = async () => {
     try {
+      const pushWarning = pushRef.current ? await pushRef.current.unregister() : ''
       if (page.startsWith('staff-')) await setCurrentStaffStatus('Inactive')
       await signOutUser()
+      setPushError('')
       setIsResidentVerified(false)
       setPage('login')
+      if (pushWarning) alert(pushWarning)
     } catch (error) {
       alert(error.message)
     }
@@ -266,8 +284,8 @@ function App() {
     if (page.startsWith('user-')) return <UserSection page={page} currentUid={currentUid} />
     if (page === 'staff-evacuees') return <EvacManagePage barangay={staffBarangay} />
     if (page === 'staff-usermanagement') return <UserManagementPage allowedRole="User" barangay={staffBarangay} />
-    if (page === 'staff-alert') return <AlertPage audienceFilter={['staff', 'evacuees', 'all', 'barangay', 'selected']} barangayScope={staffBarangay} />
-    if (page === 'staff-notifications') return <AlertPage notificationsOnly audienceFilter={['staff', 'evacuees', 'all', 'barangay', 'selected']} barangayScope={staffBarangay} />
+    if (page === 'staff-alert') return <AlertPage audienceFilter={['staff', 'barangay', 'selected']} barangayScope={staffBarangay} />
+    if (page === 'staff-notifications') return <AlertPage notificationsOnly audienceFilter={['staff', 'barangay', 'selected']} barangayScope={staffBarangay} />
     if (page === 'staff-evacuation-center') return <EvacuationCenterPage />
     if (page === 'staff-report') return <ReportPage barangay={staffBarangay} />
     if (page === 'staff-settings') return <SettingsPage />
@@ -330,7 +348,10 @@ function App() {
       ) : (
         <Sidebar current={page} navigate={setPage} onLogout={handleLogout} />
       )}
-      <main className="main-content">{renderPage()}</main>
+      <main className="main-content">
+        {isUser && pushError && <p role="alert">{pushError}</p>}
+        {renderPage()}
+      </main>
       {(isStaff || (!isStaff && !isUser)) && <TeamChat />}
     </div>
   )

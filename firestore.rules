@@ -19,6 +19,14 @@ rules_version = '2';
 // Collection: passwordNoticeEmails/{noticeId}
 // Fields: recipientUid, toUids, requestedAt, message; the email extension
 // adds delivery metadata. Residents may request only a fixed notice to themselves.
+// Collection: users/{uid}/chatReadState/team
+// Fields: lastReadAt, the timestamp of the most recently viewed team message.
+// Collection: users/{uid}/pushDevices/{deviceId}
+// Fields: token (FCM registration token), updatedAt (server timestamp).
+// Collection: announcements/{announcementId}/smsConfirmations/{residentUid}
+// Fields: confirmedAt (server timestamp); residents self-report receiving an SMS.
+// Collection: announcements/{announcementId}/smsConfirmationSummary/total
+// Fields: count (nonnegative integer), updated atomically with a confirmation.
 // ===============================================================
 
 service cloud.firestore {
@@ -45,6 +53,29 @@ service cloud.firestore {
     }
     function isResident() {
       return isAuthenticated() && callerExists() && callerProfile().role == 'user';
+    }
+    function canConfirmSms(announcement) {
+      return isResident() && callerProfile().verified == true &&
+        announcement.channel == 'sms' &&
+        (announcement.audience == 'all' ||
+          (announcement.audience == 'evacuees' && callerProfile().status == 'Active' &&
+            'evacuationCenterId' in callerProfile() && callerProfile().evacuationCenterId is string &&
+            callerProfile().evacuationCenterId.trim().size() > 0) ||
+          (announcement.audience == 'barangay' &&
+            callerProfile().barangay.lower().trim() == announcement.barangay.lower().trim()) ||
+          (announcement.audience == 'selected' &&
+            'recipientUids' in announcement && request.auth.uid in announcement.recipientUids));
+    }
+    function isValidSmsConfirmation(data) {
+      return data.keys().hasOnly(['confirmedAt']) &&
+        data.keys().hasAll(['confirmedAt']) &&
+        data.confirmedAt is timestamp && data.confirmedAt == request.time;
+    }
+    function isValidPushDevice(data) {
+      return data.keys().hasOnly(['token', 'updatedAt']) &&
+        data.keys().hasAll(['token', 'updatedAt']) &&
+        data.token is string && data.token.size() > 0 && data.token.size() <= 4096 &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
     }
     function isStaff() {
       return isAuthenticated() && callerExists() && callerProfile().role == 'staff';
@@ -264,6 +295,29 @@ service cloud.firestore {
           request.resource.data.createdAt == request.time;
         allow delete: if isAuthenticated() && request.auth.uid == userId;
       }
+
+      match /chatReadState/{stateId} {
+        function validChatReadState(data) {
+          return data.keys().hasOnly(['lastReadAt']) &&
+            data.keys().hasAll(['lastReadAt']) &&
+            data.lastReadAt is timestamp && data.lastReadAt <= request.time;
+        }
+        allow read: if isCenterManager() && request.auth.uid == userId && stateId == 'team';
+        allow create: if isCenterManager() && request.auth.uid == userId && stateId == 'team' &&
+          validChatReadState(request.resource.data);
+        allow update: if isCenterManager() && request.auth.uid == userId && stateId == 'team' &&
+          validChatReadState(request.resource.data) &&
+          request.resource.data.lastReadAt >= resource.data.lastReadAt;
+        allow delete: if false;
+      }
+
+      match /pushDevices/{deviceId} {
+        allow read: if isAuthenticated() && request.auth.uid == userId;
+        allow create, update: if isResident() && callerProfile().verified == true &&
+          request.auth.uid == userId && deviceId.size() <= 128 &&
+          isValidPushDevice(request.resource.data);
+        allow delete: if isAuthenticated() && request.auth.uid == userId;
+      }
     }
 
     match /passwordNoticeLocks/{userId} {
@@ -304,9 +358,11 @@ service cloud.firestore {
 
     match /announcements/{announcementId} {
       allow read: if isAdmin() ||
-        (isStaff() && resource.data.audience in ['staff', 'evacuees', 'all']) ||
+        (isStaff() && resource.data.audience == 'staff') ||
         (isResident() && resource.data.audience == 'all') ||
-        (isResident() && resource.data.audience == 'evacuees' && callerProfile().status == 'Active') ||
+        (isResident() && resource.data.audience == 'evacuees' && callerProfile().status == 'Active' &&
+          'evacuationCenterId' in callerProfile() && callerProfile().evacuationCenterId is string &&
+          callerProfile().evacuationCenterId.trim().size() > 0) ||
         resource.data.authorUid == request.auth.uid ||
         (resource.data.audience == 'selected' &&
           'recipientUids' in resource.data &&
@@ -317,6 +373,49 @@ service cloud.firestore {
         (isAdmin() || (isStaff() && request.resource.data.audience in ['barangay', 'selected'] && isStaffForBarangay(request.resource.data.barangay)));
       allow update: if isValidSmsDeliveryUpdate();
       allow delete: if isAdmin();
+
+      match /smsConfirmations/{residentUid} {
+        function announcementPath() {
+          return /databases/$(database)/documents/announcements/$(announcementId);
+        }
+        function summaryPath() {
+          return /databases/$(database)/documents/announcements/$(announcementId)/smsConfirmationSummary/total;
+        }
+        allow get: if isAuthenticated() && request.auth.uid == residentUid && exists(announcementPath());
+        allow create: if isAuthenticated() && request.auth.uid == residentUid &&
+          exists(announcementPath()) && canConfirmSms(get(announcementPath()).data) &&
+          isValidSmsConfirmation(request.resource.data) &&
+          getAfter(summaryPath()).data.count ==
+            (exists(summaryPath()) ? get(summaryPath()).data.count : 0) + 1;
+        allow list, update, delete: if false;
+      }
+
+      match /smsConfirmationSummary/{summaryId} {
+        function announcementPath() {
+          return /databases/$(database)/documents/announcements/$(announcementId);
+        }
+        function confirmationPath() {
+          return /databases/$(database)/documents/announcements/$(announcementId)/smsConfirmations/$(request.auth.uid);
+        }
+        function validSummary(data) {
+          return data.keys().hasOnly(['count']) && data.keys().hasAll(['count']) &&
+            data.count is int && data.count > 0;
+        }
+        function pairedConfirmation() {
+          return isAuthenticated() && exists(announcementPath()) &&
+            canConfirmSms(get(announcementPath()).data) && summaryId == 'total' &&
+            !exists(confirmationPath()) && existsAfter(confirmationPath()) &&
+            isValidSmsConfirmation(getAfter(confirmationPath()).data);
+        }
+        allow get: if summaryId == 'total' && exists(announcementPath()) &&
+          (isAdmin() || (isCenterManager() && get(announcementPath()).data.authorUid == request.auth.uid) ||
+            canConfirmSms(get(announcementPath()).data));
+        allow create: if pairedConfirmation() && validSummary(request.resource.data) &&
+          request.resource.data.count == 1;
+        allow update: if pairedConfirmation() && validSummary(request.resource.data) &&
+          resource.data.count is int && request.resource.data.count == resource.data.count + 1;
+        allow list, delete: if false;
+      }
 
       match /smsDeliveryLogs/{logId} {
         allow read: if isAdmin() ||

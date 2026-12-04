@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, PhoneCall, Printer } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
-import { changeCurrentUserPassword, markCurrentUserNotificationsRead, queuePasswordChangeNotice, sendCurrentUserPasswordResetEmail, subscribeToAnnouncements, subscribeToFloodProneStatus, subscribeToResidentEvacueeHistory, subscribeToUserProfile, updateUserProfileFields } from '../../../services/firebase'
+import { changeCurrentUserPassword, confirmSmsReceived, markCurrentUserNotificationsRead, queuePasswordChangeNotice, sendCurrentUserPasswordResetEmail, subscribeToAnnouncements, subscribeToFloodProneStatus, subscribeToResidentEvacueeHistory, subscribeToSmsConfirmation, subscribeToUserProfile, updateUserProfileFields } from '../../../services/firebase'
+import { residentAnnouncementAudiences } from '../../../services/announcements'
 import { BARANGAYS } from '../../data/barangays'
 import '../css/section.css'
 
@@ -30,6 +31,41 @@ function historyDateKey(timestamp) {
   return timestamp?.toDate ? timestamp.toDate().toISOString().slice(0, 10) : ''
 }
 
+function SmsConfirmation({ announcementId }) {
+  const [confirmed, setConfirmed] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => subscribeToSmsConfirmation(announcementId, setConfirmed, (failure) => {
+    console.error('Error loading SMS confirmation:', failure)
+    setError('Unable to load your SMS confirmation. Please check your connection.')
+  }), [announcementId])
+
+  const confirm = async () => {
+    setSaving(true)
+    setError('')
+    try {
+      await confirmSmsReceived(announcementId)
+    } catch (failure) {
+      console.error('Error confirming SMS receipt:', failure)
+      setError('Unable to save your confirmation. Please try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="resident-announcement__confirmation">
+      {confirmed ? <span role="status">You reported receiving this SMS.</span> : (
+        <button type="button" onClick={confirm} disabled={confirmed === null || saving}>
+          {saving ? 'Saving...' : confirmed === null ? 'Loading confirmation...' : 'I received the SMS'}
+        </button>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  )
+}
+
 function UserSection({ page, currentUid }) {
   const title = sectionTitles[page] || 'My Profile'
   const [profile, setProfile] = useState(null)
@@ -54,7 +90,7 @@ function UserSection({ page, currentUid }) {
   const [historyStatusFilter, setHistoryStatusFilter] = useState('All')
   const [historyDateFilter, setHistoryDateFilter] = useState('')
   const hasProfile = Boolean(profile)
-  const announcementScope = useMemo(() => ({ currentUid, barangay: profile?.barangay, page }), [currentUid, profile?.barangay, page])
+  const announcementScope = useMemo(() => ({ currentUid, barangay: profile?.barangay, status: profile?.status, evacuationCenterId: profile?.evacuationCenterId, page }), [currentUid, profile?.barangay, profile?.status, profile?.evacuationCenterId, page])
   const announcementStatus = announcementState.scope === announcementScope ? announcementState : null
   const announcements = announcementStatus?.items || []
 
@@ -91,7 +127,7 @@ function UserSection({ page, currentUid }) {
     if (page !== 'user-announcement' || !announcementScope.currentUid || !hasProfile) return undefined
     return subscribeToAnnouncements((items, status) => {
       setAnnouncementState({ scope: announcementScope, items, ...status })
-    }, ['all', 'evacuees', 'barangay', 'selected'], announcementScope.barangay, null, true)
+    }, residentAnnouncementAudiences(announcementScope), announcementScope.barangay, null, true)
   }, [page, announcementScope, hasProfile])
 
   useEffect(() => {
@@ -431,6 +467,8 @@ function UserSection({ page, currentUid }) {
                   </div>
                 </div>
                 <p className="resident-announcement__message">{announcement.message}</p>
+                {announcement.channel === 'sms' &&
+                  <SmsConfirmation key={`${currentUid}:${announcement.id}`} announcementId={announcement.id} />}
               </article>
             ))}
           </section>

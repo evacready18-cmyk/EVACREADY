@@ -18,6 +18,7 @@ import {
   addDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   setDoc,
   updateDoc,
@@ -29,7 +30,7 @@ import {
   serverTimestamp,
   where,
 } from "firebase/firestore";
-import { mergeAnnouncements } from "./announcements.js"
+import { isResidentCheckedIn, mergeAnnouncements } from "./announcements.js"
 
 // Your web app's Firebase configuration
 // For Firebase JS SDK v7.20.0 and later, measurementId is optional
@@ -664,6 +665,61 @@ export function subscribeToUserProfile(uid, callback) {
   })
 }
 
+export function subscribeToSmsConfirmation(announcementId, callback, onError) {
+  const user = auth.currentUser
+  if (!user) throw new Error("You must be signed in to view SMS confirmations.")
+  return onSnapshot(doc(db, "announcements", announcementId, "smsConfirmations", user.uid),
+    { includeMetadataChanges: true }, (snapshot) => {
+      if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) callback(snapshot.exists())
+    }, onError)
+}
+
+export async function confirmSmsReceived(announcementId) {
+  const user = auth.currentUser
+  if (!user) throw new Error("You must be signed in to confirm an SMS.")
+  const confirmationRef = doc(db, "announcements", announcementId, "smsConfirmations", user.uid)
+  const summaryRef = doc(db, "announcements", announcementId, "smsConfirmationSummary", "total")
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    let previousCount
+    try {
+      await runTransaction(db, async (transaction) => {
+        const [summary, confirmation] = await Promise.all([
+          transaction.get(summaryRef),
+          transaction.get(confirmationRef),
+        ])
+        if (confirmation.exists()) return
+        previousCount = summary.exists() ? summary.data().count : 0
+        if (!Number.isSafeInteger(previousCount) || previousCount < 0) throw new Error("The confirmation count is invalid.")
+        transaction.set(confirmationRef, { confirmedAt: serverTimestamp() })
+        transaction.set(summaryRef, { count: previousCount + 1 })
+      })
+      return
+    } catch (error) {
+      if (error.code !== "permission-denied" || previousCount === undefined) throw error
+      const [confirmation, summary] = await Promise.all([
+        getDocFromServer(confirmationRef),
+        getDocFromServer(summaryRef),
+      ])
+      if (confirmation.exists()) return
+      const currentCount = summary.exists() ? summary.data().count : 0
+      if (currentCount === previousCount || attempt === 3) throw error
+    }
+  }
+}
+
+export function subscribeToSmsConfirmationCount(announcementId, callback, onError) {
+  return onSnapshot(doc(db, "announcements", announcementId, "smsConfirmationSummary", "total"),
+    { includeMetadataChanges: true }, (snapshot) => {
+      if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return
+      const count = snapshot.exists() ? snapshot.data().count : 0
+      if (!Number.isSafeInteger(count) || count < 0) {
+        onError(new Error("The confirmation count is invalid."))
+        return
+      }
+      callback(count)
+    }, onError)
+}
+
 export async function createAnnouncement({ channel = "web", type, audience, priority, title, message, barangay, recipientUids = [] }) {
   const user = auth.currentUser
   if (!user) throw new Error("You must be signed in to send an announcement.")
@@ -737,7 +793,7 @@ export async function sendSmsAnnouncement(announcementId, audience, barangay = "
     recipientUids = []
     for (const profileDoc of profileSnapshot.docs) {
       const profile = profileDoc.data()
-      if (audience === "evacuees" && profile.status !== "Active") continue
+      if (audience === "evacuees" && !isResidentCheckedIn(profile)) continue
       if (audience === "barangay" && normalizeBarangay(profile.barangay) !== targetBarangay) continue
       const phone = normalizeSmsPhone(profile.phone)
       if (phone && seenPhones.has(phone)) {
@@ -811,9 +867,31 @@ export function normalizeSmsPhone(value) {
 
 export function subscribeToTeamChat(callback, onError) {
   const chatQuery = query(collection(db, "teamChatMessages"), orderBy("createdAt", "asc"))
-  return onSnapshot(chatQuery, (snapshot) => {
-    callback(snapshot.docs.map((chatDoc) => ({ id: chatDoc.id, ...chatDoc.data() })))
+  return onSnapshot(chatQuery, { includeMetadataChanges: true }, (snapshot) => {
+    callback(snapshot.docs.map((chatDoc) => ({ id: chatDoc.id, ...chatDoc.data() })), !snapshot.metadata.fromCache)
   }, onError)
+}
+
+export function subscribeToTeamChatReadState(callback, onError) {
+  const user = auth.currentUser
+  if (!user) throw new Error("You must be signed in to read team chat.")
+  return onSnapshot(doc(db, "users", user.uid, "chatReadState", "team"), { includeMetadataChanges: true }, (snapshot) => {
+    callback(snapshot.data()?.lastReadAt || null, !snapshot.metadata.fromCache)
+  }, onError)
+}
+
+export async function markCurrentTeamChatRead(readAt) {
+  const user = auth.currentUser
+  if (!user) throw new Error("You must be signed in to mark team chat as read.")
+  if (!readAt) throw new Error("A chat message timestamp is required.")
+  const readRef = doc(db, "users", user.uid, "chatReadState", "team")
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(readRef)
+    const lastRead = snapshot.data()?.lastReadAt
+    if (!lastRead || lastRead.toMillis() < readAt.toMillis()) {
+      transaction.set(readRef, { lastReadAt: readAt })
+    }
+  })
 }
 
 export async function sendTeamChatMessage(text) {
@@ -874,7 +952,7 @@ export function subscribeToAnnouncements(callback, audiences = null, barangaySco
   const generalQuery = !audiences
     ? query(collection(db, "announcements"), orderBy("createdAt", "desc"))
     : generalAudiences.length > 0
-    ? query(collection(db, "announcements"), where("audience", generalAudiences.length === 1 ? "==" : "in", generalAudiences))
+    ? query(collection(db, "announcements"), where("audience", generalAudiences.length === 1 ? "==" : "in", generalAudiences.length === 1 ? generalAudiences[0] : generalAudiences))
     : null
 
   if (generalQuery) pending.add("general")

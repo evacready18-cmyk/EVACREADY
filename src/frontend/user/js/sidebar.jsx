@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { AlertTriangle, Bell, History, IdCard, Menu, PhoneCall, UserRound } from 'lucide-react'
 import '../css/sidebar.css'
 import { subscribeToAnnouncements, subscribeToDismissedAnnouncements, subscribeToFloodProneStatus, subscribeToUserProfile } from '../../../services/firebase'
+import { residentAnnouncementAudiences } from '../../../services/announcements'
 
 const userLinks = [
   { text: 'My Profile', page: 'user-information', Icon: UserRound },
@@ -58,7 +59,7 @@ function UserSidebar({ current, currentUid, navigate, onLogout, isVerified }) {
         !dismissedNotificationIds.includes(announcement.id) &&
         (announcement.createdAt?.toMillis?.() || 0) > lastReadTime,
       ).length)
-    }, ['all', 'evacuees', 'barangay', 'selected'], profile.barangay, null, true)
+    }, residentAnnouncementAudiences(profile), profile.barangay, null, true)
   }, [profile, dismissedNotificationIds])
 
   useEffect(() => {

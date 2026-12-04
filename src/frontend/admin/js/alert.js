@@ -1,9 +1,24 @@
 import React, { useState } from 'react'
 import '../css/alert.css'
-import { createAnnouncement, deleteAnnouncement, isSmsApiConfigured, normalizeBarangay, normalizeSmsPhone, sendSmsAnnouncement, subscribeToAnnouncements, subscribeToDismissedAnnouncements, subscribeToUsers } from '../../../services/firebase.js'
+import { createAnnouncement, deleteAnnouncement, isSmsApiConfigured, normalizeBarangay, normalizeSmsPhone, sendSmsAnnouncement, subscribeToAnnouncements, subscribeToDismissedAnnouncements, subscribeToSmsConfirmationCount, subscribeToUsers } from '../../../services/firebase.js'
 
 const section = React.createElement
 const notificationText = (value) => typeof value === 'string' ? value : ''
+
+function SmsConfirmationCount({ announcementId }) {
+  const [count, setCount] = useState(null)
+  const [error, setError] = useState(false)
+  React.useEffect(() => subscribeToSmsConfirmationCount(announcementId, (value) => {
+    setCount(value)
+    setError(false)
+  }, (failure) => {
+    console.error('Error loading SMS confirmation count:', failure)
+    setError(true)
+  }), [announcementId])
+  if (error) return section('div', { role: 'alert' }, 'Resident confirmation count unavailable')
+  if (count === null) return section('div', null, 'Loading resident confirmations...')
+  return section('div', null, `${count} resident${count === 1 ? '' : 's'} reported receiving the SMS`)
+}
 
 const AlertPage = ({ audienceFilter = null, barangayScope = '', notificationsOnly = false, canDeleteNotifications = false }) => {
   const [alertType, setAlertType] = useState('Information')
@@ -374,7 +389,11 @@ const AlertPage = ({ audienceFilter = null, barangayScope = '', notificationsOnl
                     section('td', null, section('span', { className: `notification-type notification-type--${type.toLowerCase()}` }, type)),
                     section('td', { className: 'notification-table__date' }, formatDate(notification.createdAt)),
                     section('td', { className: 'notification-table__message' }, notificationText(notification.message) || 'No message available.'),
-                    section('td', { className: 'notification-table__sms-status' }, formatSmsStatus(notification)),
+                    section('td', { className: 'notification-table__sms-status' },
+                      formatSmsStatus(notification),
+                      notification.channel === 'sms' && notification.audience !== 'staff' &&
+                        section(SmsConfirmationCount, { announcementId: notification.id }),
+                    ),
                     canDeleteNotifications && section('td', { className: 'notification-table__action' }, section('button', {
                       className: 'notification-item__delete',
                       type: 'button',
