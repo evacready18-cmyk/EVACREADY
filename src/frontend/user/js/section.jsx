@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, PhoneCall, Printer } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
-import { changeCurrentUserPassword, confirmSmsReceived, markCurrentUserNotificationsRead, queuePasswordChangeNotice, sendCurrentUserPasswordResetEmail, subscribeToAnnouncements, subscribeToFloodProneStatus, subscribeToResidentEvacueeHistory, subscribeToSmsConfirmation, subscribeToUserProfile, updateUserProfileFields } from '../../../services/firebase'
+import { confirmSmsReceived, markCurrentUserNotificationsRead, sendCurrentUserPasswordResetEmail, subscribeToAnnouncements, subscribeToFloodProneStatus, subscribeToResidentEvacueeHistory, subscribeToSmsConfirmation, subscribeToUserProfile, updateUserProfileFields } from '../../../services/firebase'
 import { residentAnnouncementAudiences } from '../../../services/announcements'
 import { BARANGAYS } from '../../data/barangays'
 import '../css/section.css'
@@ -73,14 +73,8 @@ function UserSection({ page, currentUid }) {
   const [floodStatusErrorBarangay, setFloodStatusErrorBarangay] = useState('')
   const [form, setForm] = useState({ name: '', phone: '', age: '', vulnerableSector: '', barangay: '' })
   const [isLoading, setIsLoading] = useState(page === 'user-information')
-  const [newPassword, setNewPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
-  const [showNewPassword, setShowNewPassword] = useState(false)
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
-  const [isChangingPassword, setIsChangingPassword] = useState(false)
   const [isSendingReset, setIsSendingReset] = useState(false)
   const [resetMessage, setResetMessage] = useState(null)
-  const [message, setMessage] = useState('')
   const [sectorMessage, setSectorMessage] = useState('')
   const [isSavingSector, setIsSavingSector] = useState(false)
   const [announcementState, setAnnouncementState] = useState({ scope: null, items: [], ready: false, hasError: false })
@@ -178,48 +172,6 @@ function UserSection({ page, currentUid }) {
       setSectorMessage(error.message || 'Unable to update vulnerable sector.')
     } finally {
       setIsSavingSector(false)
-    }
-  }
-
-  const handleChangePassword = async (event) => {
-    event.preventDefault()
-    if (newPassword.length < 8 || !/[A-Z]/.test(newPassword) || !/[^A-Za-z0-9]/.test(newPassword)) {
-      setMessage('Password must be at least 8 characters and contain an uppercase letter and a special character.')
-      return
-    }
-    if (newPassword !== confirmPassword) {
-      setMessage('Passwords do not match.')
-      return
-    }
-
-    setIsChangingPassword(true)
-    setMessage('')
-    try {
-      await changeCurrentUserPassword(newPassword)
-      setNewPassword('')
-      setConfirmPassword('')
-    } catch (error) {
-      setMessage(error.code === 'auth/requires-recent-login'
-        ? 'Please sign out and sign in again before changing your password.'
-        : error.message || 'Unable to update your password.')
-      setIsChangingPassword(false)
-      return
-    }
-
-    if (import.meta.env.VITE_PASSWORD_CHANGE_EMAIL_ENABLED !== 'true') {
-      setMessage('Password updated. Email notices are not configured.')
-      setIsChangingPassword(false)
-      return
-    }
-
-    try {
-      await queuePasswordChangeNotice()
-      setMessage('Password updated. An email notice was queued; delivery is not yet confirmed.')
-    } catch (error) {
-      console.error('Error queuing password-change notice:', error)
-      setMessage('Password updated, but the email notice could not be queued. Please contact an administrator.')
-    } finally {
-      setIsChangingPassword(false)
     }
   }
 
@@ -332,33 +284,9 @@ function UserSection({ page, currentUid }) {
                     </select>
                   </label>
                 </div>
-                <form className="resident-profile-form resident-password-form" onSubmit={handleChangePassword}>
-                  <h3>Change password</h3>
-                  <label>
-                    Account email
-                    <input type="email" name="username" value={profile?.email || ''} autoComplete="username" readOnly />
-                  </label>
-                  <label>
-                    New password
-                    <span className="password-input-wrap">
-                      <input type={showNewPassword ? 'text' : 'password'} name="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} autoComplete="new-password" minLength={8} required />
-                      <button type="button" className="password-toggle" onClick={() => setShowNewPassword((value) => !value)} aria-label={showNewPassword ? 'Hide password' : 'Show password'}>{showNewPassword ? 'Hide' : 'Show'}</button>
-                    </span>
-                  </label>
-                  <label>
-                    Confirm new password
-                    <span className="password-input-wrap">
-                      <input type={showConfirmPassword ? 'text' : 'password'} name="confirm-new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={8} required />
-                      <button type="button" className="password-toggle" onClick={() => setShowConfirmPassword((value) => !value)} aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}>{showConfirmPassword ? 'Hide' : 'Show'}</button>
-                    </span>
-                  </label>
-                  {message && <p className={`resident-profile-message${message.startsWith('Password updated.') ? ' success' : ''}`} role="status">{message}</p>}
-                  <button type="submit" className="resident-profile-save" disabled={isChangingPassword}>
-                    {isChangingPassword ? 'Updating...' : 'Update password'}
-                  </button>
-                </form>
                 <div className="resident-password-reset">
-                  <p>For email/password accounts, receive a link to change your password by email instead.</p>
+                  <h3>Change password</h3>
+                  <p>We'll email a secure password-reset link to {profile?.email || 'your account email'}.</p>
                   <button type="button" className="resident-profile-save" onClick={handleSendResetLink} disabled={isSendingReset}>
                     {isSendingReset ? 'Requesting...' : 'Email me a password reset link'}
                   </button>
@@ -402,7 +330,10 @@ function UserSection({ page, currentUid }) {
                   <span>Scan for check-in or check-out</span>
                 </div>
               </div>
-              <p className="resident-id-card__footer">Emergency resident identification</p>
+              <p className="resident-id-card__footer">
+                <span>Emergency resident identification</span>
+                <span className="resident-id-card__number">ID number: {profile?.idNumber || 'Not recorded'}</span>
+              </p>
             </div>
             <button className="resident-profile-save resident-id-print" type="button" onClick={() => window.print()}>
               <Printer aria-hidden="true" size={17} />

@@ -198,30 +198,6 @@
   font-size: 14px;
 }
 
-.resident-password-form .password-input-wrap {
-  position: relative;
-  display: block;
-}
-
-.resident-password-form .password-input-wrap input {
-  width: 100%;
-  padding-right: 52px;
-  box-sizing: border-box;
-}
-
-.resident-password-form .password-toggle {
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  transform: translateY(-50%);
-  border: 0;
-  background: transparent;
-  color: #1d4ed8;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
 .resident-profile-qr {
   align-self: start;
   text-align: center;
@@ -331,6 +307,14 @@
   color: #64748b;
   font-size: 10px;
   text-align: center;
+}
+
+.resident-id-card__number {
+  display: block;
+  margin-top: 4px;
+  color: #172554;
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .resident-id-details {

@@ -191,6 +191,62 @@
   max-width: 520px;
 }
 
+.reset-password-card {
+  max-width: 520px;
+}
+
+.reset-password-card h1 {
+  margin: 8px 0 10px;
+  color: #ffffff;
+  font-size: 2rem;
+}
+
+.reset-password-email,
+.reset-password-guidance {
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.reset-password-form {
+  display: grid;
+  gap: 4px;
+}
+
+.reset-password-form .login-field {
+  margin-bottom: 12px;
+}
+
+.reset-password-form .login-field input {
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #172554;
+}
+
+.reset-password-form .password-toggle {
+  color: #1d4ed8;
+}
+
+.reset-password-guidance {
+  margin: 0 0 12px;
+}
+
+.reset-password-message {
+  margin: 0 0 16px;
+  color: #fecaca;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.reset-password-message.success {
+  color: #bbf7d0;
+}
+
+.reset-password-return {
+  margin-top: 8px;
+}
+
 .register-card h1 {
   margin: 8px 0 10px;
   color: #ffffff;

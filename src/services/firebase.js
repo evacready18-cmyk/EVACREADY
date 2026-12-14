@@ -6,6 +6,8 @@ import {
   getAuth,
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
+  verifyPasswordResetCode,
+  confirmPasswordReset,
   signOut,
   updatePassword,
   updateProfile,
@@ -105,7 +107,7 @@ export async function registerWithEmailPassword({ email, password, name, role = 
 
   try {
     await updateProfile(credential.user, { displayName: name })
-    await syncUserProfile(credential.user, { name, role, address, barangay, phone, age, vulnerableSector, idType, idNumber, idPhotoUrl, provider: "email" })
+    await syncUserProfile(credential.user, { name, role, address, barangay, phone, age, vulnerableSector, idType: idType.trim(), idNumber: idNumber.trim(), idPhotoUrl, provider: "email" })
     return credential.user
   } catch (error) {
     await signOut(auth)
@@ -153,6 +155,16 @@ export async function sendCurrentUserPasswordResetEmail() {
     throw new Error("This account does not use an EvacReady email/password login. If you use Google Sign-In, manage your Google password in your Google Account.")
   }
   await sendPasswordResetEmail(auth, user.email)
+}
+
+export async function verifyPasswordResetActionCode(actionCode) {
+  if (!actionCode) throw new Error("This password reset link is invalid or incomplete.")
+  return verifyPasswordResetCode(auth, actionCode)
+}
+
+export async function completePasswordReset(actionCode, password) {
+  if (!actionCode) throw new Error("This password reset link is invalid or incomplete.")
+  return confirmPasswordReset(auth, actionCode, password)
 }
 
 export async function queuePasswordChangeNotice() {
@@ -656,6 +668,23 @@ export async function deleteUserProfile(uid) {
 export async function getUserProfile(uid) {
   const snapshot = await getDoc(doc(db, "users", uid))
   return snapshot.exists() ? snapshot.data() : null
+}
+
+export async function getResidentProfileByIdNumber(idNumber) {
+  const normalizedIdNumber = (idNumber || "").trim()
+  if (!normalizedIdNumber) throw new Error("Enter the resident's ID number.")
+
+  const snapshot = await getDocs(query(
+    collection(db, "users"),
+    where("idNumber", "==", normalizedIdNumber),
+  ))
+  const residents = snapshot.docs.filter((residentDoc) => residentDoc.data().role === "user")
+  if (residents.length > 1) {
+    throw new Error("More than one resident has this ID number. Contact an administrator.")
+  }
+  if (!residents.length) return null
+
+  return { ...residents[0].data(), uid: residents[0].id }
 }
 
 // Live-subscribes to a single user's profile document (e.g. to react to admin edits without re-login).

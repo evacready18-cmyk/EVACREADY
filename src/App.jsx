@@ -2,6 +2,7 @@ import './App.css'
 import { useState, useEffect, useRef } from 'react'
 import Sidebar from './frontend/admin/js/sidebar.js'
 import LoginHomepage from './frontend/login.jsx'
+import PasswordResetPage from './frontend/password-reset.jsx'
 import RegisterForm from './frontend/register.jsx'
 import Home from './frontend/admin/js/home.js'
 import AlertPage from './frontend/admin/js/alert.js'
@@ -36,9 +37,16 @@ function isGoogleProfileIncomplete(profile) {
     !profile?.idPhotoUrl
 }
 
+function isPasswordResetActionUrl() {
+  const params = new URLSearchParams(window.location.search)
+  return params.get('mode') === 'resetPassword' || params.get('view') === 'reset-password'
+}
+
 function App() {
-  const initialView = new URLSearchParams(window.location.search).get('view')
-  const [page, setPage] = useState(initialView === 'register' ? 'register' : 'login')
+  const initialParams = new URLSearchParams(window.location.search)
+  const initialView = initialParams.get('view')
+  const isPasswordResetAction = isPasswordResetActionUrl()
+  const [page, setPage] = useState(isPasswordResetAction ? 'reset-password' : initialView === 'register' ? 'register' : 'login')
   const [isInitializing, setIsInitializing] = useState(true)
   const [staffBarangay, setStaffBarangay] = useState('')
   const [currentUid, setCurrentUid] = useState('')
@@ -136,6 +144,11 @@ function App() {
   useEffect(() => {
     // Check if user is already logged in on app mount
     const unsubscribe = onAuthStateChanged((user) => {
+      if (isPasswordResetActionUrl()) {
+        setPage('reset-password')
+        setIsInitializing(false)
+        return
+      }
       if (user) {
         // User is logged in, restore their session
         setCurrentUid(user.uid)
@@ -267,6 +280,12 @@ function App() {
   }
 
   const renderPage = () => {
+    if (page === 'reset-password') {
+      return <PasswordResetPage onReturn={() => {
+        window.history.replaceState({}, '', '/')
+        setPage('login')
+      }} />
+    }
     if (page === 'login') {
       return <LoginHomepage onContinue={handleLogin} onCreateAccount={() => setPage('register')} onGoogleAccount={handleGoogleLogin} />
     }
@@ -332,7 +351,7 @@ function App() {
     )
   }
 
-  if (page === 'login' || page === 'register' || page === 'google-profile-completion') {
+  if (page === 'login' || page === 'register' || page === 'google-profile-completion' || page === 'reset-password') {
     return renderPage()
   }
 
